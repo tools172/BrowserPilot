@@ -1,0 +1,104 @@
+# CI：dev 分支与 dev -> main 的 PR。
+#
+# 设计要点：
+#   - main 受分支保护，只接受来自 dev 的 PR；pr-source-guard 把这个规则变成可见的检查项。
+#   - verify 做类型检查 + 构建 + changelog 生成器自检，build 在三大平台各构建一次。
+#   - 所有 job 名（含矩阵后缀）都是 main 分支保护的必需检查，改名请同步更新分支保护。
+name: CI
+
+on:
+  push:
+    branches: [dev]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  NODE_VERSION: '22'
+
+jobs:
+  pr-source-guard:
+    name: pr-source-guard
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Only dev may merge into main
+        env:
+          HEAD_REF: ${{ github.head_ref }}
+        run: |
+          echo "PR 来源分支：${HEAD_REF} -> main"
+          if [ "${HEAD_REF}" != "dev" ]; then
+            echo "::error::main 只接受来自 dev 的 Pull Request。请先把改动合入 dev，再由 dev 发起合并。"
+            exit 1
+          fi
+          echo "OK: dev -> main"
+
+  verify:
+    name: verify
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 12.14.0
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Typecheck
+        run: pnpm typecheck
+
+      - name: Build
+        run: pnpm build
+
+      # 生成器坏了会让 release 工作流在最后一步才失败，这里提前暴露。
+      - name: Changelog generator smoke test
+        run: node scripts/changelog.mjs > /dev/null
+
+  build:
+    name: build (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 12.14.0
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Build
+        run: pnpm build

@@ -1,0 +1,228 @@
+# Release：推送 vX.Y.Z tag 时自动构建三平台安装包并发布 GitHub Release。
+#
+# 流程：
+#   validate -> build (win/mac/linux) -> publish -> changelog-sync
+#
+# 约定：
+#   - tag 必须打在 main 上，且与 package.json 的 version 一致，否则工作流失败。
+#   - 发布产物：Windows NSIS 安装包、macOS dmg、Linux AppImage、SHA256SUMS.txt。
+#   - Release 正文由 scripts/changelog.mjs 根据 Conventional Commits 自动生成。
+#   - 发布完成后把最新 CHANGELOG.md 同步回 dev（best-effort，不阻塞发布）。
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*.*.*'
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  NODE_VERSION: '22'
+
+jobs:
+  validate:
+    name: validate
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          fetch-tags: true
+
+      - name: Check tag format
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          if ! [[ "${TAG}" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
+            echo "::error::tag ${TAG} 不符合 vX.Y.Z 或 vX.Y.Z-预发布 格式"
+            exit 1
+          fi
+          echo "OK: ${TAG}"
+
+      - name: Check tag matches package.json
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          version="$(node -p "require('./package.json').version")"
+          if [ "v${version}" != "${TAG}" ]; then
+            echo "::error::package.json 版本是 ${version}，tag 是 ${TAG}；请先执行 pnpm release 并合并到 main。"
+            exit 1
+          fi
+          echo "OK: package.json ${version} == ${TAG}"
+
+      - name: Check tag is on main
+        run: |
+          git fetch origin main --no-tags
+          if ! git merge-base --is-ancestor "${GITHUB_SHA}" origin/main; then
+            echo "::error::tag 提交不在 main 上；请从 main 打 tag。"
+            exit 1
+          fi
+          echo "OK: tag 提交是 main 的祖先"
+
+  build:
+    name: build (${{ matrix.os }})
+    needs: validate
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            platform: win
+          - os: macos-latest
+            platform: mac
+          - os: ubuntu-latest
+            platform: linux
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 12.14.0
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Build
+        run: pnpm build
+
+      - name: Package
+        run: pnpm exec electron-builder --${{ matrix.platform }} --publish never
+        env:
+          # 未配置签名证书：显式关闭 macOS 的证书自动发现，避免构建失败。
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+
+      - name: List artifacts
+        shell: bash
+        run: ls -lh release
+
+      - name: Upload artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: dist-${{ matrix.os }}
+          path: |
+            release/*.exe
+            release/*.exe.blockmap
+            release/*.dmg
+            release/*.AppImage
+            release/latest.yml
+            release/latest-mac.yml
+            release/latest-linux.yml
+          if-no-files-found: error
+          retention-days: 7
+
+  publish:
+    name: publish
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          fetch-tags: true
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+
+      - name: Download artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+          merge-multiple: true
+
+      - name: Generate release notes
+        env:
+          TAG: ${{ github.ref_name }}
+        run: node scripts/changelog.mjs --version "${TAG}" --notes --output release-notes.md
+
+      - name: Generate checksums
+        run: |
+          cd artifacts
+          find . -type f -print0 | sort -z | xargs -0 sha256sum | sed 's#  \./#  #' > ../SHA256SUMS.txt
+          cd ..
+          cat SHA256SUMS.txt
+
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          args=(--title "${TAG}" --notes-file release-notes.md)
+          case "${TAG}" in
+            *-*) args+=(--prerelease) ;;
+          esac
+
+          if gh release view "${TAG}" >/dev/null 2>&1; then
+            echo "Release ${TAG} 已存在，改为更新资产与正文"
+            gh release upload "${TAG}" artifacts/* SHA256SUMS.txt --clobber
+            gh release edit "${TAG}" "${args[@]}"
+          else
+            gh release create "${TAG}" "${args[@]}" artifacts/* SHA256SUMS.txt
+          fi
+
+          echo "发布完成：${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/releases/tag/${TAG}"
+
+  changelog-sync:
+    name: changelog-sync
+    needs: publish
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    continue-on-error: true
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout dev
+        uses: actions/checkout@v4
+        with:
+          ref: dev
+          fetch-depth: 0
+          fetch-tags: true
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+
+      - name: Regenerate CHANGELOG.md
+        run: node scripts/changelog.mjs --write
+
+      - name: Commit and push to dev
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          if git diff --quiet -- CHANGELOG.md; then
+            echo "CHANGELOG.md 已是最新，跳过同步"
+            exit 0
+          fi
+
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add CHANGELOG.md
+          git commit -m "chore(changelog): sync ${TAG} [skip ci]"
+
+          # dev 可能刚被推进过，先变基再推；失败时只影响同步，不影响已完成的发布。
+          git pull --rebase origin dev
+          git push origin HEAD:dev

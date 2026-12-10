@@ -115,24 +115,28 @@ pnpm dist
 
 没签名会触发 SmartScreen 的"未知发布者"提示，这是正常的；内部分发可以先接受。
 
-## 7. CI 示例（GitHub Actions 片段）
+## 7. CI / CD
 
-```yaml
-- uses: pnpm/action-setup@v4
-  with: { version: 10 }
-- uses: actions/setup-node@v4
-  with: { node-version: 22, cache: pnpm }
-- run: pnpm install --frozen-lockfile
-- run: pnpm build
-- run: pnpm dist
-  env:
-    GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+打包已经接好 GitHub Actions，日常不需要手动跑 `pnpm dist`：
+
+| 工作流 | 触发 | 做什么 |
+| --- | --- | --- |
+| `ci.yml` | push `dev`、PR 到 `main` | 类型检查、构建、三平台构建、校验 PR 只能来自 `dev` |
+| `release.yml` | push `vX.Y.Z` tag | 校验版本与 tag → 三平台打包 → 创建 GitHub Release → 把 CHANGELOG 同步回 `dev` |
+
+本地等价于 CI 的检查：
+
+```bash
+pnpm install --frozen-lockfile
+pnpm build
 ```
+
+分支保护、发版步骤、签名密钥与排障见 [10-ci-cd.md](10-ci-cd.md)。
 
 注意两点：
 
 1. **不要在 CI 里跑 GUI 冒烟测试**（无显示器）。要测就用 CDP + xvfb（Linux）或直接跳过。
-2. 产物在 `release/`，记得 `actions/upload-artifact`。
+2. 产物在 `release/`；release 工作流只上传安装包，不会把 `win-unpacked/` 传上去。
 
 ## 8. 打包工具选型：我的判断
 
