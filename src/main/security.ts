@@ -1,4 +1,5 @@
 import { app, shell } from 'electron'
+import type { Session } from 'electron'
 
 /**
  * Process-wide hardening.
@@ -23,4 +24,26 @@ export function applySecurityPolicies(): void {
       return { action: 'deny' }
     })
   })
+}
+
+/**
+ * Permissions the embedded browser may grant silently.
+ *
+ * Everything else — camera, microphone, geolocation, notifications, MIDI,
+ * clipboard read, HID/serial/USB, screen capture — is denied. Electron's default
+ * is to **approve** permission requests, which is unacceptable for a browser an
+ * agent drives: a page could otherwise open the microphone by itself.
+ */
+const ALLOWED_PERMISSIONS = new Set(['clipboard-sanitized-write', 'fullscreen'])
+
+export function hardenBrowserSession(target: Session): void {
+  target.setPermissionRequestHandler((_contents, permission, callback) => {
+    const allowed = ALLOWED_PERMISSIONS.has(permission)
+    if (!allowed) console.warn(`[security] denied permission request: ${permission}`)
+    callback(allowed)
+  })
+
+  target.setPermissionCheckHandler((_contents, permission) => ALLOWED_PERMISSIONS.has(permission))
+
+  target.setDevicePermissionHandler(() => false)
 }
