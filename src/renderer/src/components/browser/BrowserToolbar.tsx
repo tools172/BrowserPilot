@@ -3,10 +3,19 @@ import type { BrowserCommand, BrowserTabInfo } from '@shared/types'
 
 interface Props {
   activeTab: BrowserTabInfo | null
+  maximized: boolean
   onCommand: (command: BrowserCommand) => void
+  onToggleMaximize: () => void
+  onCollapse: () => void
 }
 
-export function BrowserToolbar({ activeTab, onCommand }: Props) {
+export function BrowserToolbar({
+  activeTab,
+  maximized,
+  onCommand,
+  onToggleMaximize,
+  onCollapse
+}: Props) {
   const [draft, setDraft] = useState('')
   const inputRef = useRef<HTMLInputElement>(null)
 
@@ -77,6 +86,20 @@ export function BrowserToolbar({ activeTab, onCommand }: Props) {
 
       <button type="button" className="toolbar-go" onClick={go}>
         访问
+      </button>
+
+      <span className="toolbar-divider" />
+
+      <button
+        type="button"
+        className="toolbar-button"
+        title={maximized ? '还原窗口' : '铺满窗口'}
+        onClick={onToggleMaximize}
+      >
+        {maximized ? '⤡' : '⤢'}
+      </button>
+      <button type="button" className="toolbar-button" title="收起浏览器" onClick={onCollapse}>
+        »
       </button>
     </div>
   )

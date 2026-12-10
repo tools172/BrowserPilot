@@ -5,19 +5,49 @@ export function Sidebar() {
   const sessions = useAppStore((state) => state.sessions)
   const activeSessionId = useAppStore((state) => state.activeSessionId)
   const settings = useAppStore((state) => state.settings)
+  const collapsed = useAppStore((state) => state.sidebarCollapsed)
   const openSession = useAppStore((state) => state.openSession)
   const newSession = useAppStore((state) => state.newSession)
   const deleteSession = useAppStore((state) => state.deleteSession)
   const setSettingsOpen = useAppStore((state) => state.setSettingsOpen)
+  const toggleSidebar = useAppStore((state) => state.toggleSidebar)
+
+  if (collapsed) {
+    return (
+      <aside className="sidebar is-collapsed">
+        <button type="button" className="rail-button" title="展开侧边栏" onClick={toggleSidebar}>
+          »
+        </button>
+        <button type="button" className="rail-button rail-mark" title="BrowserPilot" onClick={toggleSidebar}>
+          ◎
+        </button>
+        <button type="button" className="rail-button" title="新建会话" onClick={() => void newSession()}>
+          ＋
+        </button>
+        <div className="rail-spacer" />
+        <button
+          type="button"
+          className="rail-button"
+          title="设置"
+          onClick={() => setSettingsOpen(true)}
+        >
+          ⚙
+        </button>
+      </aside>
+    )
+  }
 
   return (
     <aside className="sidebar">
       <div className="brand">
         <div className="brand-mark">◎</div>
-        <div>
+        <div className="brand-text">
           <div className="brand-title">BrowserPilot</div>
           <div className="brand-subtitle">内嵌浏览器智能体</div>
         </div>
+        <button type="button" className="brand-collapse" title="折叠侧边栏" onClick={toggleSidebar}>
+          «
+        </button>
       </div>
 
       <button className="new-session" type="button" onClick={() => void newSession()}>

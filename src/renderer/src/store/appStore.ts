@@ -36,6 +36,13 @@ interface AppStore {
   browser: BrowserState
   settingsOpen: boolean
 
+  /** 左侧会话栏是否折叠成窄条。 */
+  sidebarCollapsed: boolean
+  /** 右侧浏览器是否折叠成窄条（折叠时只隐藏 UI，webview 保持存活）。 */
+  browserCollapsed: boolean
+  /** 右侧浏览器是否铺满整个窗口（临时隐藏左侧与会话区）。 */
+  browserMaximized: boolean
+
   init(): Promise<void>
   refreshSessions(): Promise<void>
   openSession(id: string): Promise<void>
@@ -46,6 +53,10 @@ interface AppStore {
   send(text: string): void
   abort(): void
   dismissError(): void
+
+  toggleSidebar(): void
+  toggleBrowserCollapsed(): void
+  toggleBrowserMaximized(): void
 
   setSettingsOpen(open: boolean): void
   saveSettings(next: AppSettings): Promise<void>
@@ -70,6 +81,10 @@ export const useAppStore = create<AppStore>()((set, get) => ({
 
   browser: EMPTY_BROWSER,
   settingsOpen: false,
+
+  sidebarCollapsed: false,
+  browserCollapsed: false,
+  browserMaximized: false,
 
   async init() {
     if (get().ready) return
@@ -149,6 +164,19 @@ export const useAppStore = create<AppStore>()((set, get) => ({
 
   dismissError() {
     set({ error: null })
+  },
+
+  toggleSidebar() {
+    set((state) => ({ sidebarCollapsed: !state.sidebarCollapsed }))
+  },
+
+  toggleBrowserCollapsed() {
+    set((state) => ({ browserCollapsed: !state.browserCollapsed }))
+  },
+
+  toggleBrowserMaximized() {
+    // 铺满时顺带展开，避免出现"铺满了但仍是折叠态"的矛盾状态。
+    set((state) => ({ browserMaximized: !state.browserMaximized, browserCollapsed: false }))
   },
 
   setSettingsOpen(open) {
