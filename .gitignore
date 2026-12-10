@@ -7,3 +7,6 @@ dist/
 Thumbs.db
 .vscode/*.local.json
 *.tgz
+
+# local scratch (probe scripts, patches, dumps)
+tmp/
