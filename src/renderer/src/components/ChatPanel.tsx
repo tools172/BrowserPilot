@@ -22,12 +22,34 @@ export function ChatPanel() {
   const dismissError = useAppStore((state) => state.dismissError)
 
   const listRef = useRef<HTMLDivElement>(null)
+  /**
+   * 是否跟随到底部。
+   * 判定分两步：滚轮/触摸立刻解除跟随（避免流式内容在滚动动画途中把人拽回去），
+   * 滚动停止 180ms 后再按"是否停在底部"重新决定，这样滚回底部也能恢复跟随。
+   * 不用"位置比较"直接判定，是因为我们自己也会程序化改 scrollTop，会互相打架。
+   */
+  const pinnedToBottom = useRef(true)
+  const scrollSettleTimer = useRef<number | null>(null)
   const activeSession = sessions.find((session) => session.id === activeSessionId)
 
   useEffect(() => {
     const list = listRef.current
-    if (list) list.scrollTop = list.scrollHeight
+    if (!list) return
+
+    // 用户刚发出一条消息：无论之前翻到哪儿，都回到底部看自己的消息和回复开头。
+    const last = messages[messages.length - 1]
+    if (last?.role === 'user') pinnedToBottom.current = true
+
+    if (pinnedToBottom.current) list.scrollTop = list.scrollHeight
   }, [messages])
+
+  const handleScroll = (list: HTMLDivElement): void => {
+    if (scrollSettleTimer.current !== null) window.clearTimeout(scrollSettleTimer.current)
+    scrollSettleTimer.current = window.setTimeout(() => {
+      scrollSettleTimer.current = null
+      pinnedToBottom.current = list.scrollHeight - list.scrollTop - list.clientHeight < 40
+    }, 180)
+  }
 
   const toolResults = useMemo(() => {
     const map = new Map<string, ChatMessage>()
@@ -47,7 +69,14 @@ export function ChatPanel() {
         <div className="chat-hint">智能体只能操作右侧内嵌浏览器</div>
       </header>
 
-      <div className="chat-messages" ref={listRef}>
+      <div
+        className="chat-messages"
+        ref={listRef}
+        onWheel={() => {
+          pinnedToBottom.current = false
+        }}
+        onScroll={(event) => handleScroll(event.currentTarget)}
+      >
         {messages.length === 0 ? (
           <div className="empty-chat">
             <div className="empty-mark">◎</div>
