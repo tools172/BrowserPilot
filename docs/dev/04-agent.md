@@ -75,7 +75,7 @@ static resolveEndpoint(baseUrl: string): string {
 ```
 
 请求头只带 `Content-Type` 和（有 key 时）`Authorization: Bearer`。
-请求体：`model / messages / stream:true / temperature / max_tokens`，有工具时追加 `tools` + `tool_choice:'auto'`。
+请求体：`model / messages / stream:true / temperature / max_tokens`，有工具时追加 `tools` + `tool_choice:'auto'`；目标是 DeepSeek 时再追加 `thinking: {type:'disabled'}`（原因见 `09-decisions.md` ADR-10）。
 
 ### 2.3 SSE 解析
 

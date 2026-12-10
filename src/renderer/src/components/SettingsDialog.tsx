@@ -72,7 +72,7 @@ export function SettingsDialog() {
               <span>Base URL</span>
               <input
                 value={draft.llm.baseUrl}
-                placeholder="https://api.deepseek.com/v1"
+                placeholder="https://api.deepseek.com"
                 onChange={(event) => patchLlm({ baseUrl: event.target.value })}
               />
             </label>
@@ -90,7 +90,7 @@ export function SettingsDialog() {
               <span>Model ID</span>
               <input
                 value={draft.llm.modelId}
-                placeholder="deepseek-chat"
+                placeholder="deepseek-flash"
                 onChange={(event) => patchLlm({ modelId: event.target.value })}
               />
             </label>
@@ -110,13 +110,20 @@ export function SettingsDialog() {
                 <span>Max tokens</span>
                 <input
                   type="number"
-                  min="256"
-                  step="256"
+                  min="1"
+                  max="393216"
+                  step="1024"
                   value={draft.llm.maxTokens}
                   onChange={(event) => patchLlm({ maxTokens: Number(event.target.value) })}
                 />
               </label>
             </div>
+            <p className="field-hint">
+              DeepSeek：Base URL 用 <code>https://api.deepseek.com</code>，模型 <code>deepseek-flash</code> 或{' '}
+              <code>deepseek-v4-pro</code>；temperature 官方默认 1（0–2），max tokens 范围 1–393216（默认 8192，
+              思考模式默认 65536）。本应用默认给 DeepSeek 发 <code>thinking: disabled</code>：思考模式更慢，且会让
+              temperature 失效。
+            </p>
 
             <div className="probe-row">
               <button type="button" className="ghost-button" disabled={probing} onClick={() => void testConnection()}>

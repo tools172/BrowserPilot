@@ -126,7 +126,7 @@ export type ChatStreamEvent =
 /* -------------------------------------------------------------------------- */
 
 export interface LlmSettings {
-  /** OpenAI compatible base url, e.g. https://api.deepseek.com/v1 */
+  /** OpenAI compatible base url, e.g. https://api.deepseek.com（客户端会补 /chat/completions） */
   baseUrl: string
   apiKey: string
   modelId: string

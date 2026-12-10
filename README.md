@@ -20,7 +20,7 @@
 
 **模型**
 - 左下角 `设置`：OpenAI 兼容接口，自定义 `Base URL` / `API Key` / `Model ID` / 温度 / 最大 token，并支持"测试连接"。
-- 默认预填 DeepSeek（`https://api.deepseek.com/v1`、`deepseek-chat`），也可换成 OpenAI、Ollama、vLLM、OpenRouter 等任意兼容服务。
+- 默认预填 DeepSeek（`https://api.deepseek.com`、`deepseek-flash`，temperature 1、max tokens 8192，均取官方默认值），也可换成 OpenAI、Ollama、vLLM、OpenRouter 等任意兼容服务。
 
 **内嵌浏览器**
 - 标签栏（新建 / 切换 / 关闭）、地址栏（网址或搜索词）、前进 / 后退 / 刷新 / 停止、底部状态栏。
