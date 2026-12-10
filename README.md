@@ -33,7 +33,7 @@
 - 工具调用 → 结果回灌 → 继续推理，单轮最多 24 步，可随时中止。
 
 **开发体验**
-- 内置 **CDP 调试端口 9333**，可用 `pnpm cdp` 直接检查/驱动 App 与其中的网页。
+- 内置 **CDP 调试端口 9333（仅开发态）**，可用 `pnpm cdp` 直接检查/驱动 App 与其中的网页。
 - VS Code 一键调试主进程 + 渲染进程；electron-builder 出 NSIS 安装包。
 
 ---
@@ -184,8 +184,8 @@ pnpm cdp eval "location.href" --url baidu           # 在百度那个标签页�
 pnpm cdp shot ./tmp/ui.png                          # 截图
 ```
 
-- 打包版默认关闭；需要时 `CDP_PORT=9333 BrowserPilot.exe`。
-- 端口可用 `CDP_PORT` 覆盖；设成非数字（如 `CDP_PORT=off`）可关闭。
+- **发布版硬关闭**：`app.isPackaged` 为真时完全不启动 CDP，环境变量也不会打开。
+- 端口只在开发态有效：`CDP_PORT=9334` 换端口，`CDP_PORT=off` 关闭（发布版以上都无效）。
 - 细节与排错见 [`docs/dev/06-debugging.md`](docs/dev/06-debugging.md)。
 
 ### 7.2 VS Code

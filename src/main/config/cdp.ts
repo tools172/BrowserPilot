@@ -15,8 +15,9 @@ export interface CdpOptions {
  * code for this app — can inspect and drive the renderer and every `<webview>`
  * guest (`http://127.0.0.1:9333/json/list`).
  *
- * Policy: open by default for unpackaged (development) runs, closed for packaged
- * builds unless `CDP_PORT` is set explicitly. Must be called before `app.ready`.
+ * 策略：**只在开发态（未打包）开启**。打包版硬关闭，环境变量也无法打开——
+ * 一个开着 CDP 的发布版等于把"控制应用 + 读写它正在浏览的页面"交给本机任意进程。
+ * 必须早于 `app.ready` 调用（appendSwitch 的硬性要求）。
  */
 export function enableCdp(options: CdpOptions = {}): number | null {
   const port = resolveCdpPort(options)
@@ -28,14 +29,20 @@ export function enableCdp(options: CdpOptions = {}): number | null {
   return port
 }
 
+/**
+ * 打包态一律返回 null；开发态返回 9333 或 `CDP_PORT` 指定的端口，
+ * 把 `CDP_PORT` 设成非数字（如 `off`）即可在本机关掉调试端点。
+ */
 export function resolveCdpPort(options: CdpOptions = {}): number | null {
-  const fromEnv = process.env['CDP_PORT'] ?? process.env['REMOTE_DEBUGGING_PORT']
-  const requested = options.port ?? (fromEnv ? Number(fromEnv) : null)
   const packaged = options.packaged ?? app.isPackaged
 
-  if (packaged && (requested === null || Number.isNaN(requested))) return null
+  // 发布版：无条件关闭，与环境变量无关。
+  if (packaged) return null
 
+  const fromEnv = process.env['CDP_PORT'] ?? process.env['REMOTE_DEBUGGING_PORT']
+  const requested = options.port ?? (fromEnv ? Number(fromEnv) : null)
   const port = requested ?? DEFAULT_CDP_PORT
+
   if (!Number.isInteger(port) || port <= 0 || port > 65535) return null
   return port
 }
