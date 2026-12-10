@@ -31,6 +31,10 @@ export const IPC = {
     attach: 'browser:attach',
     /** Renderer -> main: the panel moved/resized (consumed by native backends). */
     bounds: 'browser:bounds',
+    /** Renderer -> main: let the user pick a file for a waiting chooser. */
+    chooseFile: 'browser:choose-file',
+    /** Renderer -> main: dismiss a waiting chooser. */
+    cancelFileChooser: 'browser:cancel-file-chooser',
     state: 'browser:state'
   },
   downloads: {

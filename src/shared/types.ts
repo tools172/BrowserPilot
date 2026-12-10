@@ -28,6 +28,33 @@ export interface BrowserTabInfo {
   error: string | null
 }
 
+/**
+ * A file chooser the page opened that the app is holding open.
+ *
+ * The native Chromium dialog is intercepted (see `FileChooserBroker`), so the
+ * page waits while the app/agent decides what to do: attach a known path, let
+ * the user pick one, or cancel. Surfaced to the UI as a banner and to the agent
+ * as a `browser_state` / tool-result signal.
+ */
+export interface FileChooserInfo {
+  tabId: string
+  /** The input's `accept` attribute ("" when the page did not set one). */
+  accept: string
+  multiple: boolean
+  /** False for choosers without a file input (File System Access API): the user must pick in the page. */
+  fillable: boolean
+  /** Epoch ms when the page requested the chooser. */
+  openedAt: number
+}
+
+/** Result of the app-owned "choose a file" dialog. */
+export interface ChooseFileResult {
+  ok: boolean
+  cancelled: boolean
+  files: string[]
+  error?: string
+}
+
 /** Full browser state pushed from the main process to the renderer. */
 export interface BrowserState {
   backend: BrowserBackendKind
@@ -35,6 +62,8 @@ export interface BrowserState {
   activeTabId: string | null
   /** Hovered link / loading text shown in the browser status bar. */
   statusText: string
+  /** Waiting file chooser of the active tab, or null when none is open. */
+  fileChooser: FileChooserInfo | null
 }
 
 /** Commands issued by the UI chrome (tabs, address bar, nav buttons). */
@@ -233,6 +262,10 @@ export interface RendererApi {
     attach(tabId: string, guestId: number): void
     /** Reports the browser panel viewport (used by native backends). */
     reportBounds(rect: Rect): void
+    /** Opens the app-owned file dialog for a waiting chooser and attaches the selection. */
+    chooseFile(tabId?: string): Promise<ChooseFileResult>
+    /** Dismisses a waiting chooser without picking a file. */
+    cancelFileChooser(tabId?: string): Promise<void>
     onState(listener: (state: BrowserState) => void): () => void
   }
   downloads: {

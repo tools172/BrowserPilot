@@ -1,5 +1,6 @@
 import type { BrowserWindow, WebContents } from 'electron'
 import type { BrowserBackendKind, BrowserTabInfo, Rect } from '@shared/types'
+import type { FileChooserBroker } from './FileChooserBroker'
 import type { PageAutomation } from './PageAutomation'
 
 /** Everything a backend needs from the host application. */
@@ -7,6 +8,8 @@ export interface BrowserBackendContext {
   /** The window that hosts the browser *panel*; never a browsing target itself. */
   hostWindow: BrowserWindow
   homeUrl: string
+  /** App-wide interceptor for the page's file chooser dialogs. */
+  fileChoosers: FileChooserBroker
 }
 
 export type BrowserBackendEvent =

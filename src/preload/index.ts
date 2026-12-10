@@ -54,6 +54,8 @@ const api: RendererApi = {
     clearData: (scope: BrowserDataScope) => ipcRenderer.invoke(IPC.browser.clearData, scope),
     attach: (tabId: string, guestId: number) => ipcRenderer.send(IPC.browser.attach, tabId, guestId),
     reportBounds: (rect: Rect) => ipcRenderer.send(IPC.browser.bounds, rect),
+    chooseFile: (tabId?: string) => ipcRenderer.invoke(IPC.browser.chooseFile, tabId),
+    cancelFileChooser: (tabId?: string) => ipcRenderer.invoke(IPC.browser.cancelFileChooser, tabId),
     onState: (listener: (state: BrowserState) => void) => subscribe(IPC.browser.state, listener)
   },
   downloads: {
