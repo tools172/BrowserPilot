@@ -103,6 +103,20 @@
 
 一句话：**前端是否会脱离 Electron 独立部署**——不会就别拆。
 
+### ADR-10 · 默认给 DeepSeek 关闭思考模式
+
+**背景**：DeepSeek 新模型的思考模式**默认开启**（effort = high，官方 Thinking Mode 文档）。而思考模式有两个副作用：
+`temperature` 不生效；**带 `tools` 的请求必须把上一轮的 `reasoning_content` 原样回传，否则 400**。
+
+**决策**：模型或 Base URL 匹配 `deepseek` 时，请求体显式追加 `thinking: { "type": "disabled" }`；
+其它供应商**不发**这个字段（OpenAI 等会因为未知参数直接 400）。
+
+**后果**：
+- ✅ 浏览器自动化是多步工具调用，关掉思考后每步更快、token 更省；
+- ✅ `temperature` 真正生效，默认值 1（官方默认）有意义；
+- ✅ 不必实现 `reasoning_content` 的采集与回传（否则每个工具回合的第二次请求就 400）；
+- ❌ 复杂任务的推理质量不如思考模式；
+- ❌ 将来若要开放思考模式，**必须同时实现 `reasoning_content` 透传**（解析 `delta.reasoning_content` → 存进消息 → 下次请求原样带回），这是一笔真实成本，别只把开关打开。
 ## B. FAQ
 
 **Q1：模型说"已经打开了页面"，但右边没变化？**

@@ -34,6 +34,18 @@ export class OpenAiCompatibleClient {
     return `${trimmed}/chat/completions`
   }
 
+  /**
+   * DeepSeek 的思考模式默认开启（effort=high），而思考模式有两个副作用：
+   * temperature 无效；带 tools 的请求必须把上一轮的 `reasoning_content` 原样回传，
+   * 否则 400（见 https://api-docs.deepseek.com/guides/thinking_mode/）。
+   *
+   * 本应用是多步工具调用场景，默认显式关闭思考模式——既省时省 token，
+   * 也让 temperature 真正生效；非 DeepSeek 供应商不发这个字段（会 400）。
+   */
+  static supportsThinkingSwitch(settings: LlmSettings): boolean {
+    return /deepseek/i.test(settings.modelId) || /deepseek/i.test(settings.baseUrl)
+  }
+
   async streamChat(options: StreamChatOptions): Promise<ChatResult> {
     const { messages, tools, signal, onText } = options
     const response = await llmFetch(OpenAiCompatibleClient.resolveEndpoint(this.settings.baseUrl), {
@@ -46,6 +58,9 @@ export class OpenAiCompatibleClient {
         stream: true,
         temperature: this.settings.temperature,
         max_tokens: this.settings.maxTokens,
+        ...(OpenAiCompatibleClient.supportsThinkingSwitch(this.settings)
+          ? { thinking: { type: 'disabled' } }
+          : {}),
         ...(tools && tools.length > 0 ? { tools, tool_choice: 'auto' } : {})
       })
     })

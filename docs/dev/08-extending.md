@@ -101,7 +101,7 @@ private findTool(): AgentTool {
 
 | 供应商 | Base URL | 备注 |
 | --- | --- | --- |
-| DeepSeek | `https://api.deepseek.com/v1` | 默认预填 |
+| DeepSeek | `https://api.deepseek.com` | 默认预填，模型 `deepseek-flash`（或 `deepseek-v4-pro`） |
 | OpenAI | `https://api.openai.com/v1` | — |
 | Ollama（本地） | `http://127.0.0.1:11434/v1` | `apiKey` 随便填，模型名如 `qwen2.5:14b` |
 | vLLM / LM Studio | `http://127.0.0.1:8000/v1` | 需要模型支持 tool calling |
