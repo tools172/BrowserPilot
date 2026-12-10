@@ -14,7 +14,7 @@ pnpm dist:win   # 指定只出 Windows 包
 ## 2. 配置：`electron-builder.yml`
 
 ```yaml
-appId: com.example.myagentapp
+appId: com.browserpilot.app
 productName: BrowserPilot
 copyright: Copyright © 2026 BrowserPilot
 

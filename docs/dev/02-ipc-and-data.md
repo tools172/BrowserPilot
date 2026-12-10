@@ -124,14 +124,24 @@ BrowserState { backend, tabs, activeTabId, statusText }
 | `settings.json.bak` | 同上，上一份的快照 | 每次保存后紧接着复制 |
 | `sessions.json` | `{ sessions: Session[] }` | 任何消息变更后 **400ms 防抖**，以及每轮对话结束时 `flush()` |
 
-> **目录名**：开发态与安装版都用 `my-agent-app`——打包后的 `package.json` 只有 `name`，没有 `productName`，
-> 所以 `app.getName()` 恒为 `my-agent-app`，两边是**同一个 profile**（这一点常被误判成"重装后配置丢了"）。
-> 启动日志会打印真实路径，排查时以它为准：
+> **目录名**：`%APPDATA%\BrowserPilot`。目录名来自 `app.getName()`，而 Electron 优先读
+> `package.json` 的 `productName`（`BrowserPilot`），所以开发态与安装版是**同一个 profile**
+> ——这点常被误判成"重装后配置丢了"。启动日志会打印真实路径，排查时以它为准：
 >
 > ```
-> [config] userData = C:\Users\<you>\AppData\Roaming\my-agent-app
-> [config] settings = C:\Users\<you>\AppData\Roaming\my-agent-app\settings.json
+> [config] userData = C:\Users\<you>\AppData\Roaming\BrowserPilot
+> [config] settings = C:\Users\<you>\AppData\Roaming\BrowserPilot\settings.json
 > ```
+>
+> **项目改名的迁移**：更早的版本项目名为 `my-agent-app`，目录是 `%APPDATA%\my-agent-app`。
+> 首次启动新版本时，`configureUserData()` 会把旧目录里的 `settings.json`、
+> `settings.json.bak`、`sessions.json` 复制过来（目标已存在则不覆盖），并打日志：
+>
+> ```
+> [config] 已从旧 profile 迁移：settings.json, settings.json.bak, sessions.json
+> ```
+>
+> 只迁这三样，不迁 Chromium 缓存（`Partitions/` 里的 webview 登录态等）——搬整个 profile 风险更大。
 
 ### 6.1 配置丢失与恢复
 

@@ -55,7 +55,7 @@ node_modules/.bin/electron .
 ```json
 [
   { "type": "webview", "title": "百度一下，你就知道", "url": "https://www.baidu.com/" },
-  { "type": "page",    "title": "MyAgentApp",
+  { "type": "page",    "title": "BrowserPilot",
     "url": "file:///.../out/renderer/index.html" }
 ]
 ```
@@ -154,22 +154,28 @@ node_modules/.bin/electron-vite dev --watch --sourcemap --inspect=5858
 
 ### 6.1 应用启动后立刻退出，退出码 0，无窗口无日志
 
-**最常见原因是 Chromium 的单实例锁 + 上一次进程被强杀**：
-`SingletonLock` 记录了旧 PID，而 PID 已被系统复用，新进程误判"已有实例在跑"，于是安静地 `app.quit()`。
+**第一嫌疑：环境里带着 `ELECTRON_RUN_AS_NODE=1`。** 这时 Electron 以纯 Node 身份运行，
+不初始化 app，进程直接以 0 退出（打包版甚至不会创建 userData 目录）。
+某些 IDE / 代理工具会把它注入终端环境；本项目 `.vscode/launch.json` 已显式清除它。
 
-排查/解决：
+```powershell
+Write-Host $env:ELECTRON_RUN_AS_NODE   # 有输出就先清掉
+Remove-Item Env:ELECTRON_RUN_AS_NODE
+```
+
+**第二嫌疑：单实例锁被强杀进程残留。** 确认没有别的实例在跑时，清掉 userData 再试：
 
 ```powershell
 Get-Process BrowserPilot, electron -ErrorAction SilentlyContinue | Stop-Process -Force
-Remove-Item "$env:APPDATA\my-agent-app" -Recurse -Force     # 开发态
-Remove-Item "$env:APPDATA\BrowserPilot" -Recurse -Force     # 打包后（productName）
+Remove-Item "$env:APPDATA\BrowserPilot" -Recurse -Force
 ```
 
-自动化脚本里最好每次用干净的 userData 启动，别用 `kill -9` 收尾。
+自动化脚本建议：`Remove-Item Env:ELECTRON_RUN_AS_NODE`，并用 `MY_AGENT_USER_DATA` 指向临时目录。
 
-### 6.2 `ELECTRON_RUN_AS_NODE=1`
+### 6.2 `ELECTRON_RUN_AS_NODE=1` 的报错形态
 
-某些 IDE / 代理工具会把它塞进环境变量。表现就是 6.1 里那句 `requestSingleInstanceLock` 报错。
+除了 6.1 的"静默退出"，它还表现为 `Cannot read properties of undefined (reading 'requestSingleInstanceLock')`
+或 `Cannot read properties of undefined (reading 'getPath')`——因为 `require('electron').app` 不存在。
 临时解决：`Remove-Item Env:ELECTRON_RUN_AS_NODE`；长期解决：写进 launch.json（已做）。
 
 ### 6.3 端口被占用
