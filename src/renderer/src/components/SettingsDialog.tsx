@@ -1,0 +1,179 @@
+import { useEffect, useState } from 'react'
+import type { AppSettings, LlmProbeResult } from '@shared/types'
+import { useAppStore } from '../store/appStore'
+
+export function SettingsDialog() {
+  const open = useAppStore((state) => state.settingsOpen)
+  const settings = useAppStore((state) => state.settings)
+  const backends = useAppStore((state) => state.backends)
+  const info = useAppStore((state) => state.info)
+  const setOpen = useAppStore((state) => state.setSettingsOpen)
+  const save = useAppStore((state) => state.saveSettings)
+
+  const [draft, setDraft] = useState<AppSettings | null>(null)
+  const [probing, setProbing] = useState(false)
+  const [probe, setProbe] = useState<LlmProbeResult | null>(null)
+  const [saving, setSaving] = useState(false)
+
+  useEffect(() => {
+    if (!open || !settings) return
+    setDraft(structuredClone(settings))
+    setProbe(null)
+  }, [open, settings])
+
+  if (!open || !draft) return null
+
+  const patchLlm = (patch: Partial<AppSettings['llm']>): void =>
+    setDraft({ ...draft, llm: { ...draft.llm, ...patch } })
+
+  const patchBrowser = (patch: Partial<AppSettings['browser']>): void =>
+    setDraft({ ...draft, browser: { ...draft.browser, ...patch } })
+
+  const testConnection = async (): Promise<void> => {
+    setProbing(true)
+    setProbe(null)
+    try {
+      setProbe(await window.api.settings.probeLlm(draft.llm))
+    } finally {
+      setProbing(false)
+    }
+  }
+
+  const persist = async (): Promise<void> => {
+    setSaving(true)
+    try {
+      await save(draft)
+      setOpen(false)
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  return (
+    <div className="overlay" onClick={() => setOpen(false)}>
+      <div className="dialog" onClick={(event) => event.stopPropagation()}>
+        <header className="dialog-header">
+          <h2>设置</h2>
+          <button type="button" className="dialog-close" onClick={() => setOpen(false)}>
+            ✕
+          </button>
+        </header>
+
+        <div className="dialog-body">
+          <section className="field-group">
+            <h3>模型（OpenAI 兼容接口）</h3>
+            <label className="field">
+              <span>Base URL</span>
+              <input
+                value={draft.llm.baseUrl}
+                placeholder="https://api.deepseek.com/v1"
+                onChange={(event) => patchLlm({ baseUrl: event.target.value })}
+              />
+            </label>
+            <label className="field">
+              <span>API Key</span>
+              <input
+                type="password"
+                value={draft.llm.apiKey}
+                placeholder="sk-..."
+                autoComplete="off"
+                onChange={(event) => patchLlm({ apiKey: event.target.value })}
+              />
+            </label>
+            <label className="field">
+              <span>Model ID</span>
+              <input
+                value={draft.llm.modelId}
+                placeholder="deepseek-chat"
+                onChange={(event) => patchLlm({ modelId: event.target.value })}
+              />
+            </label>
+            <div className="field-row">
+              <label className="field">
+                <span>Temperature</span>
+                <input
+                  type="number"
+                  step="0.1"
+                  min="0"
+                  max="2"
+                  value={draft.llm.temperature}
+                  onChange={(event) => patchLlm({ temperature: Number(event.target.value) })}
+                />
+              </label>
+              <label className="field">
+                <span>Max tokens</span>
+                <input
+                  type="number"
+                  min="256"
+                  step="256"
+                  value={draft.llm.maxTokens}
+                  onChange={(event) => patchLlm({ maxTokens: Number(event.target.value) })}
+                />
+              </label>
+            </div>
+
+            <div className="probe-row">
+              <button type="button" className="ghost-button" disabled={probing} onClick={() => void testConnection()}>
+                {probing ? '测试中…' : '测试连接'}
+              </button>
+              {probe && (
+                <span className={`probe-result${probe.ok ? ' is-ok' : ' is-bad'}`}>
+                  {probe.ok ? `✓ ${probe.message}` : `✕ ${probe.message}`}
+                </span>
+              )}
+            </div>
+          </section>
+
+          <section className="field-group">
+            <h3>内嵌浏览器</h3>
+            <label className="field">
+              <span>渲染后端</span>
+              <select
+                value={draft.browser.backend}
+                onChange={(event) =>
+                  patchBrowser({ backend: event.target.value as AppSettings['browser']['backend'] })
+                }
+              >
+                {backends.map((backend) => (
+                  <option key={backend.kind} value={backend.kind} disabled={!backend.supported}>
+                    {backend.label}
+                    {backend.supported ? '' : '（不可用）'}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <p className="field-hint">切换后立即重建浏览器面板；两种后端共用同一套 agent 工具。</p>
+
+            <label className="field">
+              <span>新标签页地址</span>
+              <input
+                value={draft.browser.homeUrl}
+                placeholder="https://www.bing.com"
+                onChange={(event) => patchBrowser({ homeUrl: event.target.value })}
+              />
+            </label>
+          </section>
+
+          {info && (
+            <section className="field-group meta">
+              <h3>关于</h3>
+              <p>
+                版本 {info.version} · Electron {info.electron} · {info.platform}
+              </p>
+              <p className="config-path">配置文件：{info.configPath}</p>
+            </section>
+          )}
+        </div>
+
+        <footer className="dialog-footer">
+          <button type="button" className="ghost-button" onClick={() => setOpen(false)}>
+            取消
+          </button>
+          <button type="button" className="primary-button" disabled={saving} onClick={() => void persist()}>
+            {saving ? '保存中…' : '保存'}
+          </button>
+        </footer>
+      </div>
+    </div>
+  )
+}

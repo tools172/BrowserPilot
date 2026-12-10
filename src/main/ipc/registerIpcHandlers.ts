@@ -1,0 +1,104 @@
+import { app, ipcMain, shell } from 'electron'
+import type { BrowserWindow, IpcMainInvokeEvent } from 'electron'
+import { IPC } from '@shared/channels'
+import type { AppInfo, AppSettings, BrowserCommand, LlmSettings, Rect } from '@shared/types'
+import type { AgentRunner } from '../agent/AgentRunner'
+import type { BrowserService } from '../browser/BrowserService'
+import type { SettingsStore } from '../config/SettingsStore'
+import { OpenAiCompatibleClient } from '../llm/OpenAiCompatibleClient'
+import type { SessionStore } from '../sessions/SessionStore'
+
+export interface IpcDependencies {
+  settings: SettingsStore
+  sessions: SessionStore
+  browser: BrowserService
+  runner: AgentRunner
+  getWindow: () => BrowserWindow | null
+}
+
+/**
+ * Wires every renderer-facing operation. Handlers are only honoured when the
+ * call comes from our own window, so a compromised webview cannot drive the app.
+ */
+export function registerIpcHandlers(deps: IpcDependencies): void {
+  const { settings, sessions, browser, runner, getWindow } = deps
+
+  const trusted = (event: IpcMainInvokeEvent): boolean => {
+    const window = getWindow()
+    return !!window && !window.isDestroyed() && event.sender.id === window.webContents.id
+  }
+
+  const handle = <T>(channel: string, handler: (...args: never[]) => Promise<T>): void => {
+    ipcMain.handle(channel, async (event, ...args) => {
+      if (!trusted(event)) throw new Error('untrusted sender')
+      return handler(...(args as never[]))
+    })
+  }
+
+  /* ---------------------------------------------------------------- app -- */
+  handle<AppInfo>(IPC.app.info, async () => ({
+    version: app.getVersion(),
+    electron: process.versions.electron,
+    platform: process.platform,
+    configPath: settings.path
+  }))
+
+  handle<void>(IPC.app.openExternal, async (url: string) => {
+    if (!/^https?:\/\//i.test(url)) throw new Error('only http(s) urls can be opened externally')
+    await shell.openExternal(url)
+  })
+
+  /* ----------------------------------------------------------- settings -- */
+  handle<AppSettings>(IPC.settings.get, async () => settings.get())
+
+  handle<AppSettings>(IPC.settings.save, async (next: AppSettings) => {
+    const previous = settings.get()
+    const saved = await settings.save(next)
+    if (previous.browser.backend !== saved.browser.backend) {
+      await browser.restart()
+    }
+    return saved
+  })
+
+  handle(IPC.settings.probeLlm, async (llm: LlmSettings) => {
+    return new OpenAiCompatibleClient(llm).probe()
+  })
+
+  /* ----------------------------------------------------------- sessions -- */
+  handle(IPC.sessions.list, async () => sessions.list())
+  handle(IPC.sessions.get, async (id: string) => sessions.get(id) ?? null)
+  handle(IPC.sessions.create, async () => sessions.create())
+  handle(IPC.sessions.rename, async (id: string, title: string) => {
+    sessions.rename(id, title)
+  })
+  handle(IPC.sessions.remove, async (id: string) => {
+    sessions.remove(id)
+  })
+
+  /* --------------------------------------------------------------- chat -- */
+  handle(IPC.chat.send, async (sessionId: string, text: string) => {
+    runner.send(sessionId, text)
+  })
+  handle(IPC.chat.abort, async (sessionId: string) => {
+    runner.abort(sessionId)
+  })
+
+  /* ------------------------------------------------------------ browser -- */
+  handle(IPC.browser.getState, async () => browser.getState())
+  handle(IPC.browser.command, async (command: BrowserCommand) => {
+    await browser.handleCommand(command)
+  })
+  handle(IPC.browser.availableBackends, async () => browser.availableBackends())
+
+  ipcMain.on(IPC.browser.attach, (event, tabId: string, guestId: number) => {
+    const window = getWindow()
+    if (!window || window.isDestroyed() || event.sender.id !== window.webContents.id) return
+    browser.attachGuest(tabId, guestId)
+  })
+
+  ipcMain.on(IPC.browser.bounds, (event, rect: Rect) => {
+    const window = getWindow()
+    if (!window || window.isDestroyed() || event.sender.id !== window.webContents.id) return
+    browser.setBounds(rect)
+  })
+}
