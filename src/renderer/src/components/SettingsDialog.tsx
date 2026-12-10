@@ -49,12 +49,13 @@ export function SettingsDialog() {
     }
   }
 
+  // 点击遮罩不关闭：只有「✕ / 保存 / 取消」三条显式路径，避免误触丢失正在编辑的配置。
   return (
-    <div className="overlay" onClick={() => setOpen(false)}>
-      <div className="dialog" onClick={(event) => event.stopPropagation()}>
+    <div className="overlay">
+      <div className="dialog" role="dialog" aria-modal="true" aria-label="设置">
         <header className="dialog-header">
           <h2>设置</h2>
-          <button type="button" className="dialog-close" onClick={() => setOpen(false)}>
+          <button type="button" className="dialog-close" title="关闭" onClick={() => setOpen(false)}>
             ✕
           </button>
         </header>

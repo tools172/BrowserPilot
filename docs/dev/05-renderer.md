@@ -19,7 +19,7 @@ App
 │   ├─ BrowserToolbar   前进/后退/刷新/停止 + 地址栏
 │   ├─ WebviewHost      按后端渲染 <webview> 或原生占位 + 上报 bounds
 │   └─ StatusBar        悬停链接 / 加载状态 / 后端标识
-└─ SettingsDialog       模型与浏览器设置（overlay 弹窗）
+└─ SettingsDialog       模型与浏览器设置（overlay 弹窗；点遮罩不关闭，只有 ✕/保存/取消）
 ```
 
 原则：**没有 "container component"**。组件直接 `useAppStore(selector)` 取需要的那一小片状态，
