@@ -10,7 +10,7 @@ import { WebviewHost } from './browser/WebviewHost'
  * 折叠只影响 CSS 显示，`browser-body` 始终挂载——否则 `<webview>` 会被卸载重建，
  * 页面会被重新加载、滚动位置和表单内容全丢。
  */
-export function BrowserPanel() {
+export function BrowserPanel({ width }: { width: number | string }) {
   const browser = useAppStore((state) => state.browser)
   const browserCommand = useAppStore((state) => state.browserCommand)
   const chooseFile = useAppStore((state) => state.chooseFile)
@@ -32,7 +32,7 @@ export function BrowserPanel() {
     .join(' ')
 
   return (
-    <section className={panelClass}>
+    <section className={panelClass} style={{ width }}>
       <div className="browser-rail">
         <button type="button" className="rail-button" title="展开浏览器" onClick={toggleCollapsed}>
           «

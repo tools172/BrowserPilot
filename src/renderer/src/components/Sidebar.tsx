@@ -1,7 +1,7 @@
 import { formatRelativeTime } from '../utils/format'
 import { useAppStore } from '../store/appStore'
 
-export function Sidebar() {
+export function Sidebar({ width }: { width: number }) {
   const sessions = useAppStore((state) => state.sessions)
   const activeSessionId = useAppStore((state) => state.activeSessionId)
   const settings = useAppStore((state) => state.settings)
@@ -14,7 +14,7 @@ export function Sidebar() {
 
   if (collapsed) {
     return (
-      <aside className="sidebar is-collapsed">
+      <aside className="sidebar is-collapsed" style={{ width }}>
         <button type="button" className="rail-button" title="展开侧边栏" onClick={toggleSidebar}>
           »
         </button>
@@ -38,7 +38,7 @@ export function Sidebar() {
   }
 
   return (
-    <aside className="sidebar">
+    <aside className="sidebar" style={{ width }}>
       <div className="brand">
         <div className="brand-mark">◎</div>
         <div className="brand-text">

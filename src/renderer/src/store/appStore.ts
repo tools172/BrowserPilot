@@ -11,8 +11,10 @@ import type {
   DownloadInfo,
   SessionSummary
 } from '@shared/types'
+import { loadLayoutPrefs, saveLayoutPrefs } from './layout'
 
 const IDLE: AgentStatus = { phase: 'idle', text: '' }
+const INITIAL_LAYOUT = loadLayoutPrefs()
 const EMPTY_BROWSER: BrowserState = {
   backend: 'webview',
   tabs: [],
@@ -46,6 +48,10 @@ interface AppStore {
   browserCollapsed: boolean
   /** 右侧浏览器是否铺满整个窗口（临时隐藏左侧与会话区）。 */
   browserMaximized: boolean
+  /** 左栏宽度（px）：折叠时保留，展开后恢复。 */
+  sidebarWidth: number
+  /** 右栏宽度（px）：折叠时保留，展开后恢复。 */
+  browserWidth: number
 
   init(): Promise<void>
   refreshSessions(): Promise<void>
@@ -61,6 +67,10 @@ interface AppStore {
   toggleSidebar(): void
   toggleBrowserCollapsed(): void
   toggleBrowserMaximized(): void
+  setSidebarWidth(width: number): void
+  setBrowserWidth(width: number): void
+  /** 把当前宽度写进 localStorage（拖动结束 / 恢复默认时调用）。 */
+  persistLayout(): void
 
   setSettingsOpen(open: boolean): void
   saveSettings(next: AppSettings): Promise<void>
@@ -99,6 +109,8 @@ export const useAppStore = create<AppStore>()((set, get) => ({
   sidebarCollapsed: false,
   browserCollapsed: false,
   browserMaximized: false,
+  sidebarWidth: INITIAL_LAYOUT.sidebarWidth,
+  browserWidth: INITIAL_LAYOUT.browserWidth,
 
   async init() {
     if (get().ready) return
@@ -193,6 +205,19 @@ export const useAppStore = create<AppStore>()((set, get) => ({
   toggleBrowserMaximized() {
     // 铺满时顺带展开，避免出现"铺满了但仍是折叠态"的矛盾状态。
     set((state) => ({ browserMaximized: !state.browserMaximized, browserCollapsed: false }))
+  },
+
+  setSidebarWidth(width) {
+    set({ sidebarWidth: width })
+  },
+
+  setBrowserWidth(width) {
+    set({ browserWidth: width })
+  },
+
+  persistLayout() {
+    const { sidebarWidth, browserWidth } = get()
+    saveLayoutPrefs({ sidebarWidth, browserWidth })
   },
 
   setSettingsOpen(open) {

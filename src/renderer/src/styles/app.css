@@ -74,38 +74,69 @@ select {
 
 /* ------------------------------------------------------------------ shell */
 
+/*
+ * 三栏用 flex：左右两栏是固定宽度（拖分隔条可改），中间对话区 `flex: 1` 吃掉剩余空间。
+ * 仍然显式约束高度：不写 min-height: 0 时 flex 子项会被内容撑高，.chat-messages 拿不到
+ * 固定高度、内部滚动失效（内容被 overflow 裁掉）。
+ */
 .app-shell {
-  display: grid;
-  grid-template-columns: 264px minmax(400px, 1fr) minmax(460px, 1.12fr);
-  /* 必须显式约束行高：只写列时隐式行会按内容高度计算，把容器撑破，
-     结果 .chat-messages 拿不到固定高度、内部滚动失效（内容被 overflow 裁掉）。 */
-  grid-template-rows: minmax(0, 1fr);
+  display: flex;
   height: 100vh;
   overflow: hidden;
 }
 
-/* 左栏折叠：留 52px 窄条 */
-.app-shell.is-sidebar-collapsed {
-  grid-template-columns: 52px minmax(400px, 1fr) minmax(460px, 1.12fr);
-}
-
-/* 右栏折叠：留 52px 窄条 */
-.app-shell.is-browser-collapsed {
-  grid-template-columns: 264px minmax(400px, 1fr) 52px;
-}
-
-.app-shell.is-sidebar-collapsed.is-browser-collapsed {
-  grid-template-columns: 52px minmax(400px, 1fr) 52px;
-}
-
 /* 右栏铺满：另外两栏不参与布局 */
-.app-shell.is-browser-maximized {
-  grid-template-columns: 1fr;
-}
-
 .app-shell.is-browser-maximized .sidebar,
 .app-shell.is-browser-maximized .chat {
   display: none;
+}
+
+.app-shell.is-browser-maximized .browser-panel {
+  flex: 1 1 auto;
+}
+
+/*
+ * 左右两栏之间的分隔条：7px 宽（好抓），背景与面板同色，左缘画 1px 竖线当作视觉分隔。
+ * 不设 z-index：否则会形成层叠上下文，把拖拽遮罩关在里面。
+ */
+.splitter {
+  position: relative;
+  flex: 0 0 7px;
+  align-self: stretch;
+  border-left: 1px solid var(--border);
+  background: var(--panel);
+  cursor: col-resize;
+  touch-action: none;
+  outline: none;
+}
+
+.splitter:hover,
+.splitter:focus-visible,
+.splitter.is-active {
+  border-left-color: var(--accent);
+}
+
+.splitter.is-active {
+  box-shadow: inset 2px 0 0 rgba(110, 168, 254, 0.35);
+}
+
+/* 拖拽期间盖住整个窗口：指针滑到内嵌网页上时，事件也不会被网页那一侧吃掉。 */
+.splitter-shield {
+  position: fixed;
+  inset: 0;
+  z-index: 999;
+  cursor: col-resize;
+}
+
+body.is-resizing {
+  cursor: col-resize;
+  user-select: none;
+}
+
+/* <webview> 是独立进程、原生 WebContentsView 更是盖在渲染层之上，光靠遮罩不保证稳。 */
+body.is-resizing .webview,
+body.is-resizing .native-surface {
+  pointer-events: none;
 }
 
 .boot {
@@ -123,10 +154,10 @@ select {
 .sidebar {
   display: flex;
   flex-direction: column;
+  flex: 0 0 auto;
   min-width: 0;
   min-height: 0;
   background: var(--panel);
-  border-right: 1px solid var(--border);
 }
 
 .brand {
@@ -189,6 +220,8 @@ select {
   align-items: center;
   gap: 8px;
   padding: 10px 0;
+  /* 折叠时没有分隔条，竖线改由面板自己画 */
+  border-right: 1px solid var(--border);
 }
 
 .rail-button {
@@ -369,6 +402,7 @@ select {
 .chat {
   display: flex;
   flex-direction: column;
+  flex: 1 1 0;
   min-width: 0;
   min-height: 0;
   background: var(--bg);
@@ -804,9 +838,14 @@ select {
 .browser-panel {
   display: flex;
   flex-direction: column;
+  flex: 0 0 auto;
   min-width: 0;
   min-height: 0;
   background: var(--panel);
+}
+
+/* 折叠时没有分隔条，竖线改由面板自己画 */
+.browser-panel.is-collapsed {
   border-left: 1px solid var(--border);
 }
 
