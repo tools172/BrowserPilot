@@ -236,6 +236,7 @@ $env:ELECTRON_BUILDER_BINARIES_MIRROR="https://npmmirror.com/mirrors/electron-bu
 
 ## 10. 已知限制与后续方向
 
+- 模型请求默认走 **Chromium 网络栈**（`session.fetch`），在存在 TLS 指纹识别的网络下也能用；`LLM_TRANSPORT=node` 可切回 Node 栈做对照（见 [04-agent.md](docs/dev/04-agent.md) 2.6）。
 - 对话内容以纯文本 + 链接识别呈现，未引入 Markdown 渲染器（保持依赖精简，可后续替换 `MessageItem`）。
 - 页面自动化不跨 `<iframe>`、不进 Shadow DOM；部分"伪按钮"（0 尺寸元素）会被快照过滤。
 - `WebContentsView` 后端为实验实现：原生视图覆盖渲染层，窗口缩放瞬间可能有一帧错位。
