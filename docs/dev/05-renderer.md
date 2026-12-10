@@ -25,6 +25,34 @@ App
 原则：**没有 "container component"**。组件直接 `useAppStore(selector)` 取需要的那一小片状态，
 避免层层传 props。
 
+### 1.0 三栏布局必须显式约束行高（踩过的坑）
+
+`.app-shell` 只写 `grid-template-columns` 时，唯一的**隐式行**会按内容高度计算。长对话实测：
+容器 `height: 100vh` 是 901px，但 `grid-template-rows` 被内容撑到 **3890px**，于是
+`.chat-messages` 拿到的是 3736px 的"自然高度"、`scrollHeight === clientHeight`，
+**内部滚动彻底失效**，输入框也被推到视口外（`top: 3788`）。
+
+修复（`styles/app.css`）：
+
+```css
+.app-shell { grid-template-rows: minmax(0, 1fr); }   /* 关键：行高必须被约束 */
+.chat, .sidebar, .browser-panel { min-height: 0; }   /* flex 子项才能正确收缩 */
+.chat-messages { min-height: 0; overflow-y: auto; }
+```
+
+修完实测：`grid-template-rows: 901px`、`.chat-messages` 的 `clientHeight 747 / scrollHeight 3736`、可滚动、输入框回到 799。
+
+**自动跟随的规则**（`ChatPanel.tsx`）：
+
+| 场景 | 行为 |
+| --- | --- |
+| 用户在列表上滚轮/触摸 | 立刻解除跟随（避免流式输出把滚动动画中的视图拽回底部） |
+| 滚动停止 180ms | 按"是否停在底部（<40px）"重新决定是否跟随 |
+| 发送新消息 | 强制回到底部，让用户看到自己的消息与回复开头 |
+| 跟随状态下的每个增量 | 贴底 |
+
+用"滚轮意图 + 停止后判定"而不是直接比较 `scrollTop`，是因为我们自己也程序化改 `scrollTop`，
+两者混在一起会互相误判。
 ### 1.1 布局状态（左右两栏都能收 / 放）
 
 | 状态 | store 字段 | 效果 |
