@@ -7,6 +7,10 @@
 
 ## [Unreleased]
 
+_暂无未发布变更。_
+
+## [0.1.0] - 2026-12-11
+
 ### 新功能
 
 - **ui**: make both side panels resizable by dragging a splitter ([f971c33](https://github.com/tools172/BrowserPilot/commit/f971c334aa662abe3a18033c6cb1eeb4ec0a8604))
@@ -37,3 +41,7 @@
 ### 文档
 
 - cover the file picker, the turn budget and observable actions ([b158e5c](https://github.com/tools172/BrowserPilot/commit/b158e5c550d16c2ff2e14b7f7f1d95d03c9da4b3))
+
+### 持续集成
+
+- add GitHub Actions CI/CD with protected main, tag releases and auto changelog ([9978792](https://github.com/tools172/BrowserPilot/commit/99787928371df79b60f0a08444941997ecdbc4cc))
