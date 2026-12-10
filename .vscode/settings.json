@@ -1,0 +1,15 @@
+{
+  "editor.tabSize": 2,
+  "files.eol": "\n",
+  "typescript.tsdk": "node_modules/typescript/lib",
+  "typescript.enablePromptUseWorkspaceTsdk": true,
+  "files.exclude": {
+    "out": true,
+    "release": true
+  },
+  "search.exclude": {
+    "out": true,
+    "release": true,
+    "pnpm-lock.yaml": true
+  }
+}

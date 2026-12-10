@@ -1,0 +1,34 @@
+/** Single source of truth for IPC channel names (main <-> preload <-> renderer). */
+export const IPC = {
+  app: {
+    info: 'app:info',
+    openExternal: 'app:open-external'
+  },
+  settings: {
+    get: 'settings:get',
+    save: 'settings:save',
+    probeLlm: 'settings:probe-llm'
+  },
+  sessions: {
+    list: 'sessions:list',
+    get: 'sessions:get',
+    create: 'sessions:create',
+    remove: 'sessions:remove',
+    rename: 'sessions:rename'
+  },
+  chat: {
+    send: 'chat:send',
+    abort: 'chat:abort',
+    event: 'chat:event'
+  },
+  browser: {
+    getState: 'browser:get-state',
+    availableBackends: 'browser:available-backends',
+    command: 'browser:command',
+    /** Renderer -> main: a `<webview>` mounted and exposed its webContents id. */
+    attach: 'browser:attach',
+    /** Renderer -> main: the panel moved/resized (consumed by native backends). */
+    bounds: 'browser:bounds',
+    state: 'browser:state'
+  }
+} as const

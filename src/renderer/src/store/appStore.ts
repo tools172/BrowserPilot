@@ -1,0 +1,214 @@
+import { create } from 'zustand'
+import type {
+  AgentStatus,
+  AppInfo,
+  AppSettings,
+  BackendOption,
+  BrowserCommand,
+  BrowserState,
+  ChatMessage,
+  ChatStreamEvent,
+  SessionSummary
+} from '@shared/types'
+
+const IDLE: AgentStatus = { phase: 'idle', text: '' }
+const EMPTY_BROWSER: BrowserState = {
+  backend: 'webview',
+  tabs: [],
+  activeTabId: null,
+  statusText: ''
+}
+
+interface AppStore {
+  ready: boolean
+  info: AppInfo | null
+  settings: AppSettings | null
+  backends: BackendOption[]
+
+  sessions: SessionSummary[]
+  activeSessionId: string | null
+  messages: ChatMessage[]
+
+  status: AgentStatus
+  streaming: boolean
+  error: string | null
+
+  browser: BrowserState
+  settingsOpen: boolean
+
+  init(): Promise<void>
+  refreshSessions(): Promise<void>
+  openSession(id: string): Promise<void>
+  newSession(): Promise<void>
+  deleteSession(id: string): Promise<void>
+  renameSession(id: string, title: string): Promise<void>
+
+  send(text: string): void
+  abort(): void
+  dismissError(): void
+
+  setSettingsOpen(open: boolean): void
+  saveSettings(next: AppSettings): Promise<void>
+
+  browserCommand(command: BrowserCommand): void
+  handleChatEvent(event: ChatStreamEvent): void
+}
+
+export const useAppStore = create<AppStore>()((set, get) => ({
+  ready: false,
+  info: null,
+  settings: null,
+  backends: [],
+
+  sessions: [],
+  activeSessionId: null,
+  messages: [],
+
+  status: IDLE,
+  streaming: false,
+  error: null,
+
+  browser: EMPTY_BROWSER,
+  settingsOpen: false,
+
+  async init() {
+    if (get().ready) return
+
+    const [settings, sessions, browser, backends, info] = await Promise.all([
+      window.api.settings.get(),
+      window.api.sessions.list(),
+      window.api.browser.getState(),
+      window.api.browser.availableBackends(),
+      window.api.app.info()
+    ])
+
+    window.api.chat.onEvent((event) => get().handleChatEvent(event))
+    window.api.browser.onState((state) => set({ browser: state }))
+
+    set({ settings, sessions, browser, backends, info, ready: true })
+
+    if (sessions.length > 0) await get().openSession(sessions[0].id)
+    else await get().newSession()
+  },
+
+  async refreshSessions() {
+    set({ sessions: await window.api.sessions.list() })
+  },
+
+  async openSession(id) {
+    const session = await window.api.sessions.get(id)
+    set({
+      activeSessionId: id,
+      messages: session?.messages ?? [],
+      error: null,
+      streaming: false,
+      status: IDLE
+    })
+  },
+
+  async newSession() {
+    const session = await window.api.sessions.create()
+    await get().refreshSessions()
+    await get().openSession(session.id)
+  },
+
+  async deleteSession(id) {
+    await window.api.sessions.remove(id)
+    await get().refreshSessions()
+
+    if (get().activeSessionId !== id) return
+    const remaining = get().sessions
+    if (remaining.length > 0) await get().openSession(remaining[0].id)
+    else await get().newSession()
+  },
+
+  async renameSession(id, title) {
+    await window.api.sessions.rename(id, title)
+    await get().refreshSessions()
+  },
+
+  send(text) {
+    const sessionId = get().activeSessionId
+    const trimmed = text.trim()
+    if (!sessionId || !trimmed || get().streaming) return
+
+    set({ streaming: true, error: null, status: { phase: 'thinking', text: '正在连接模型…' } })
+    window.api.chat.send(sessionId, trimmed).catch((error: unknown) => {
+      set({
+        streaming: false,
+        status: IDLE,
+        error: error instanceof Error ? error.message : String(error)
+      })
+    })
+  },
+
+  abort() {
+    const sessionId = get().activeSessionId
+    if (sessionId) void window.api.chat.abort(sessionId)
+  },
+
+  dismissError() {
+    set({ error: null })
+  },
+
+  setSettingsOpen(open) {
+    set({ settingsOpen: open })
+  },
+
+  async saveSettings(next) {
+    const saved = await window.api.settings.save(next)
+    set({ settings: saved })
+  },
+
+  browserCommand(command) {
+    window.api.browser.command(command).catch((error: unknown) => {
+      set({ error: error instanceof Error ? error.message : String(error) })
+    })
+  },
+
+  handleChatEvent(event) {
+    if (event.sessionId !== get().activeSessionId) {
+      if (event.type === 'done') void get().refreshSessions()
+      return
+    }
+
+    switch (event.type) {
+      case 'message': {
+        const messages = get().messages
+        const exists = messages.some((message) => message.id === event.message.id)
+        set({
+          messages: exists
+            ? messages.map((message) => (message.id === event.message.id ? event.message : message))
+            : [...messages, event.message]
+        })
+        break
+      }
+      case 'delta':
+        set({
+          messages: get().messages.map((message) =>
+            message.id === event.messageId
+              ? { ...message, content: message.content + event.text }
+              : message
+          )
+        })
+        break
+      case 'status':
+        set({ status: event.status })
+        break
+      case 'session-title':
+        set({
+          sessions: get().sessions.map((session) =>
+            session.id === event.sessionId ? { ...session, title: event.title } : session
+          )
+        })
+        break
+      case 'error':
+        set({ error: event.error, streaming: false, status: IDLE })
+        break
+      case 'done':
+        set({ streaming: false, status: IDLE })
+        void get().refreshSessions()
+        break
+    }
+  }
+}))

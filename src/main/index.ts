@@ -1,0 +1,99 @@
+import { app, BrowserWindow } from 'electron'
+import { IPC } from '@shared/channels'
+import { AgentRunner } from './agent/AgentRunner'
+import { BrowserToolkit } from './agent/tools/BrowserToolkit'
+import { ToolRegistry } from './agent/tools/ToolRegistry'
+import { BrowserService } from './browser/BrowserService'
+import { SettingsStore } from './config/SettingsStore'
+import { registerIpcHandlers } from './ipc/registerIpcHandlers'
+import { applySecurityPolicies } from './security'
+import { SessionStore } from './sessions/SessionStore'
+import { MainWindow } from './window/MainWindow'
+
+/**
+ * Composition root: builds the object graph once, wires the layers together and
+ * keeps every dependency pointing inwards (UI -> services -> backends).
+ */
+class Application {
+  private readonly mainWindow = new MainWindow()
+  private readonly settings = new SettingsStore()
+  private readonly sessions = new SessionStore()
+  private readonly browser = new BrowserService(this.settings)
+  private readonly tools = new ToolRegistry()
+  private readonly runner: AgentRunner
+
+  constructor() {
+    this.tools.register(...new BrowserToolkit(this.browser).tools())
+    this.runner = new AgentRunner({
+      settings: this.settings,
+      sessions: this.sessions,
+      browser: this.browser,
+      tools: this.tools,
+      emit: (event) => this.sendToRenderer(IPC.chat.event, event)
+    })
+  }
+
+  async start(): Promise<void> {
+    app.setAppUserModelId('com.example.myagentapp')
+    applySecurityPolicies()
+
+    await app.whenReady()
+    const window = this.mainWindow.create()
+
+    await this.settings.load()
+    await this.sessions.load()
+    await this.browser.start(window)
+
+    this.browser.subscribe((state) => this.sendToRenderer(IPC.browser.state, state))
+
+    registerIpcHandlers({
+      settings: this.settings,
+      sessions: this.sessions,
+      browser: this.browser,
+      runner: this.runner,
+      getWindow: () => this.mainWindow.current
+    })
+
+    app.on('activate', () => {
+      if (BrowserWindow.getAllWindows().length === 0) this.mainWindow.create()
+    })
+  }
+
+  async shutdown(): Promise<void> {
+    await this.browser.dispose().catch(() => undefined)
+    await this.sessions.flush().catch(() => undefined)
+  }
+
+  private sendToRenderer(channel: string, payload: unknown): void {
+    const contents = this.mainWindow.webContents
+    if (contents && !contents.isDestroyed()) contents.send(channel, payload)
+  }
+}
+
+if (process.env['REMOTE_DEBUGGING_PORT']) {
+  app.commandLine.appendSwitch('remote-debugging-port', process.env['REMOTE_DEBUGGING_PORT'])
+}
+
+const singleInstance = app.requestSingleInstanceLock()
+if (!singleInstance) {
+  app.quit()
+} else {
+  const application = new Application()
+
+  app.on('second-instance', () => {
+    const window = BrowserWindow.getAllWindows()[0]
+    if (!window) return
+    if (window.isMinimized()) window.restore()
+    window.focus()
+  })
+
+  app.on('window-all-closed', () => {
+    if (process.platform !== 'darwin') app.quit()
+  })
+
+  app.on('before-quit', () => {
+    void application.shutdown()
+  })
+
+  void application.start()
+}

@@ -1,0 +1,73 @@
+{
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "name": "Electron: Dev (main + renderer)",
+      "type": "node",
+      "request": "launch",
+      "cwd": "${workspaceFolder}",
+      "runtimeExecutable": "${workspaceFolder}/node_modules/.bin/electron-vite",
+      "windows": {
+        "runtimeExecutable": "${workspaceFolder}/node_modules/.bin/electron-vite.cmd"
+      },
+      "runtimeArgs": [
+        "dev",
+        "--watch",
+        "--sourcemap",
+        "--inspect=5858",
+        "--remoteDebuggingPort",
+        "9223"
+      ],
+      "env": {
+        "ELECTRON_RUN_AS_NODE": null
+      },
+      "console": "integratedTerminal",
+      "autoAttachChildProcesses": true,
+      "skipFiles": ["<node_internals>/**", "**/node_modules/**"]
+    },
+    {
+      "name": "Electron: Main (attach 5858)",
+      "type": "node",
+      "request": "attach",
+      "port": 5858,
+      "restart": true,
+      "skipFiles": ["<node_internals>/**", "**/node_modules/**"]
+    },
+    {
+      "name": "Electron: Renderer (attach 9223)",
+      "type": "chrome",
+      "request": "attach",
+      "port": 9223,
+      "timeout": 20000,
+      "webRoot": "${workspaceFolder}/src/renderer"
+    },
+    {
+      "name": "Electron: Preview built app",
+      "type": "node",
+      "request": "launch",
+      "cwd": "${workspaceFolder}",
+      "runtimeExecutable": "${workspaceFolder}/node_modules/.bin/electron-vite",
+      "windows": {
+        "runtimeExecutable": "${workspaceFolder}/node_modules/.bin/electron-vite.cmd"
+      },
+      "runtimeArgs": ["preview", "--inspect=5859"],
+      "env": {
+        "ELECTRON_RUN_AS_NODE": null
+      },
+      "console": "integratedTerminal",
+      "autoAttachChildProcesses": true,
+      "preLaunchTask": "build"
+    }
+  ],
+  "compounds": [
+    {
+      "name": "Electron: Full debug",
+      "configurations": [
+        "Electron: Dev (main + renderer)",
+        "Electron: Main (attach 5858)",
+        "Electron: Renderer (attach 9223)"
+      ],
+      "stopAll": true
+    }
+  ]
+}

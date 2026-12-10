@@ -1,0 +1,5 @@
+allowBuilds:
+  electron: true
+  electron-winstaller: true
+  esbuild: true
+# pnpm settings (pnpm >= 10 reads build approvals from here, not from package.json).
