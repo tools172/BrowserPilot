@@ -664,14 +664,24 @@ select {
 
 .empty-chat p {
   color: var(--muted);
-  margin: 0 0 18px;
+  margin: 0;
   line-height: 1.7;
+}
+
+.empty-chat p + p {
+  margin-top: 6px;
+}
+
+.empty-chat .empty-note {
+  font-size: 12px;
+  opacity: 0.8;
 }
 
 .suggestions {
   display: flex;
   flex-direction: column;
   gap: 8px;
+  margin-top: 18px;
 }
 
 .suggestion {
@@ -722,7 +732,7 @@ select {
 .composer {
   position: relative;
   margin: 0 22px 18px;
-  padding: 10px 46px 22px 14px;
+  padding: 10px 12px 22px 14px;
   border: 1px solid var(--border);
   border-radius: 14px;
   background: var(--panel-soft);
@@ -733,7 +743,16 @@ select {
   border-color: #35485f;
 }
 
+/* 输入框与发送按钮同一行：按钮底边永远贴着最后一行文字，单行时不会浮到上面去。 */
+.composer-row {
+  display: flex;
+  align-items: flex-end;
+  gap: 10px;
+}
+
 .composer-input {
+  flex: 1 1 auto;
+  min-width: 0;
   width: 100%;
   border: 0;
   outline: 0;
@@ -748,9 +767,7 @@ select {
 }
 
 .composer-button {
-  position: absolute;
-  right: 10px;
-  bottom: 30px;
+  flex: none;
   width: 30px;
   height: 30px;
   display: grid;
@@ -835,10 +852,47 @@ select {
   border-bottom: 1px solid var(--border-soft);
 }
 
+.tabs-shell {
+  position: relative;
+  display: flex;
+  flex: 1;
+  min-width: 0;
+}
+
+/* 左右边缘渐隐：只在对应方向还能滚时露出，提示"还有标签在外面" */
+.tabs-shell::before,
+.tabs-shell::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 6px;
+  width: 26px;
+  z-index: 1;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.15s ease;
+}
+
+.tabs-shell::before {
+  left: 0;
+  background: linear-gradient(to right, var(--panel) 20%, transparent);
+}
+
+.tabs-shell::after {
+  right: 0;
+  background: linear-gradient(to left, var(--panel) 20%, transparent);
+}
+
+.tabs-shell.has-left::before,
+.tabs-shell.has-right::after {
+  opacity: 1;
+}
+
 .tabs {
   display: flex;
   gap: 4px;
   overflow-x: auto;
+  overflow-y: hidden;
   flex: 1;
   min-width: 0;
   padding-bottom: 6px;
@@ -847,6 +901,72 @@ select {
 
 .tabs::-webkit-scrollbar {
   display: none;
+}
+
+.tabs-nav {
+  position: absolute;
+  top: 50%;
+  z-index: 2;
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  transform: translateY(-50%);
+  display: grid;
+  place-items: center;
+  border: 1px solid var(--border);
+  border-radius: 50%;
+  background: var(--panel-strong);
+  color: var(--text-dim);
+  font-size: 13px;
+  line-height: 1;
+  opacity: 0.92;
+}
+
+.tabs-nav:hover {
+  opacity: 1;
+  color: var(--text);
+  background: var(--panel-soft);
+}
+
+.tabs-nav.is-left {
+  left: 0;
+}
+
+.tabs-nav.is-right {
+  right: 0;
+}
+
+/* 悬浮标签：第一行完整标题，第二行 URL（原生 title 只能显示单行，所以自己做） */
+.tab-tip {
+  position: fixed;
+  z-index: 60;
+  max-width: min(480px, calc(100vw - 16px));
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--panel-strong);
+  box-shadow: var(--shadow);
+  pointer-events: none;
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+.tab-tip-title,
+.tab-tip-url {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.tab-tip-title {
+  color: var(--text);
+  font-weight: 600;
+}
+
+.tab-tip-url {
+  margin-top: 3px;
+  color: var(--muted);
+  font-size: 11.5px;
 }
 
 .tab {
@@ -1227,6 +1347,27 @@ select {
   font-size: 11.5px;
   color: #5f6a7a;
   line-height: 1.6;
+}
+
+.field-hint.is-ok {
+  color: var(--ok);
+}
+
+.field-hint.is-bad {
+  color: var(--bad);
+}
+
+.field-subhead {
+  margin: 6px 0 -2px;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.button-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
 }
 
 .probe-row {

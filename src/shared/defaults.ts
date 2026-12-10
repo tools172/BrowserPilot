@@ -2,6 +2,13 @@ import type { AppSettings } from './types'
 
 export const DEFAULT_HOME_URL = 'https://www.baidu.com'
 
+/**
+ * Persisted session partition used by every browser tab (both backends) and by
+ * the settings maintenance actions. The app shell keeps the default partition,
+ * so clearing site data here can never touch the UI itself.
+ */
+export const BROWSER_PARTITION = 'persist:agent-browser'
+
 export const DEFAULT_SETTINGS: AppSettings = {
   llm: {
     // 官方示例：POST https://api.deepseek.com/chat/completions（客户端会自动补路径）

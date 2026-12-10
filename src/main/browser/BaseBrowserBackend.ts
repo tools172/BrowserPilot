@@ -10,6 +10,7 @@ import type {
   IBrowserBackend
 } from './IBrowserBackend'
 import { PageAutomation } from './PageAutomation'
+import { showTabContextMenu } from './tabContextMenu'
 
 /** Internal, mutable tab record owned by the backend. */
 export interface ManagedTab extends BrowserTabInfo {
@@ -320,6 +321,19 @@ export abstract class BaseBrowserBackend implements IBrowserBackend {
     wc.on('update-target-url', (_event, url) => {
       if (!guard()) return
       this.emit({ type: 'status', text: url })
+    })
+
+    // 页面右键菜单：导航、复制粘贴、链接、检查元素 / 开发者工具。
+    wc.on('context-menu', (_event, params) => {
+      if (!guard()) return
+      showTabContextMenu({
+        window: this.context.hostWindow,
+        wc,
+        params,
+        openInNewTab: (url) => {
+          void this.createTab(url).then((created) => this.activateTab(created.id))
+        }
+      })
     })
 
     wc.on('destroyed', () => {

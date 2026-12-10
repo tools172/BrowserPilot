@@ -1,5 +1,5 @@
 import { join } from 'node:path'
-import { BrowserWindow, nativeTheme, shell } from 'electron'
+import { app, BrowserWindow, nativeTheme, shell } from 'electron'
 
 /** Creates and owns the single application window. */
 export class MainWindow {
@@ -30,7 +30,10 @@ export class MainWindow {
         nodeIntegration: false,
         // Required by the `webview` backend; the native backend ignores it.
         webviewTag: true,
-        spellcheck: false
+        spellcheck: false,
+        // 发布版不允许给应用壳开 DevTools（连带关掉 Ctrl+Shift+I / 默认菜单项）；
+        // 内嵌浏览器的标签页是独立 webContents，不受这里影响，始终可以开。
+        devTools: !app.isPackaged
       }
     })
 

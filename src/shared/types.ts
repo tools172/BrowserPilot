@@ -48,6 +48,9 @@ export type BrowserCommand =
   | { type: 'reload' }
   | { type: 'stop' }
 
+/** Which slice of the embedded browser's site data a maintenance action clears. */
+export type BrowserDataScope = 'cache' | 'cookies' | 'all'
+
 /** Rect in CSS pixels, relative to the browser panel viewport. */
 export interface Rect {
   x: number
@@ -196,6 +199,8 @@ export interface RendererApi {
     getState(): Promise<BrowserState>
     availableBackends(): Promise<BackendOption[]>
     command(command: BrowserCommand): Promise<void>
+    /** Clears cache / cookies / all site data of the embedded browser partition. */
+    clearData(scope: BrowserDataScope): Promise<void>
     /** Tells the main process which guest `webContents` a `<webview>` mounted. */
     attach(tabId: string, guestId: number): void
     /** Reports the browser panel viewport (used by native backends). */

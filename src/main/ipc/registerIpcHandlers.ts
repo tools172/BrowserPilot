@@ -1,7 +1,8 @@
-import { app, ipcMain, shell } from 'electron'
+import { app, ipcMain, session, shell } from 'electron'
 import type { BrowserWindow, IpcMainInvokeEvent } from 'electron'
 import { IPC } from '@shared/channels'
-import type { AppInfo, AppSettings, BrowserCommand, LlmSettings, Rect } from '@shared/types'
+import { BROWSER_PARTITION } from '@shared/defaults'
+import type { AppInfo, AppSettings, BrowserCommand, BrowserDataScope, LlmSettings, Rect } from '@shared/types'
 import type { AgentRunner } from '../agent/AgentRunner'
 import type { BrowserService } from '../browser/BrowserService'
 import type { SettingsStore } from '../config/SettingsStore'
@@ -91,6 +92,27 @@ export function registerIpcHandlers(deps: IpcDependencies): void {
     await browser.handleCommand(command)
   })
   handle(IPC.browser.availableBackends, async () => browser.availableBackends())
+
+  handle<void>(IPC.browser.clearData, async (scope: BrowserDataScope) => {
+    // 只动内嵌浏览器的分区：应用壳用的是默认分区，清数据不会影响 UI 自身。
+    const browserSession = session.fromPartition(BROWSER_PARTITION)
+
+    switch (scope) {
+      case 'cache':
+        await browserSession.clearCache()
+        return
+      case 'cookies':
+        await browserSession.clearStorageData({ storages: ['cookies'] })
+        return
+      case 'all':
+        await browserSession.clearCache()
+        await browserSession.clearStorageData()
+        await browserSession.clearAuthCache()
+        return
+      default:
+        throw new Error(`unsupported data scope: ${String(scope)}`)
+    }
+  })
 
   ipcMain.on(IPC.browser.attach, (event, tabId: string, guestId: number) => {
     const window = getWindow()

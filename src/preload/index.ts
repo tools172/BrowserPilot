@@ -4,6 +4,7 @@ import { IPC } from '../shared/channels'
 import type {
   AppSettings,
   BrowserCommand,
+  BrowserDataScope,
   BrowserState,
   ChatStreamEvent,
   LlmSettings,
@@ -49,6 +50,7 @@ const api: RendererApi = {
     getState: () => ipcRenderer.invoke(IPC.browser.getState),
     availableBackends: () => ipcRenderer.invoke(IPC.browser.availableBackends),
     command: (command: BrowserCommand) => ipcRenderer.invoke(IPC.browser.command, command),
+    clearData: (scope: BrowserDataScope) => ipcRenderer.invoke(IPC.browser.clearData, scope),
     attach: (tabId: string, guestId: number) => ipcRenderer.send(IPC.browser.attach, tabId, guestId),
     reportBounds: (rect: Rect) => ipcRenderer.send(IPC.browser.bounds, rect),
     onState: (listener: (state: BrowserState) => void) => subscribe(IPC.browser.state, listener)
