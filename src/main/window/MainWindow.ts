@@ -51,16 +51,37 @@ export class MainWindow {
       return { action: 'deny' }
     })
 
-    void this.load(window)
+    void this.load(window).catch((error) => {
+      console.error('[window] renderer failed to load:', error)
+    })
     return window
   }
 
   private async load(window: BrowserWindow): Promise<void> {
     const devServerUrl = process.env['ELECTRON_RENDERER_URL']
     if (devServerUrl) {
-      await window.loadURL(devServerUrl)
+      // dev server 有时比 Electron 晚几百毫秒就绪，重试几次避免开局白屏。
+      await this.loadWithRetry(window, devServerUrl)
       return
     }
     await window.loadFile(join(__dirname, '../renderer/index.html'))
+  }
+
+  private async loadWithRetry(window: BrowserWindow, url: string, attempts = 12): Promise<void> {
+    for (let attempt = 1; attempt <= attempts; attempt += 1) {
+      if (window.isDestroyed()) return
+      try {
+        await window.loadURL(url)
+        return
+      } catch (error) {
+        if (attempt === attempts) throw error
+        console.warn(
+          `[window] dev server not reachable yet (${attempt}/${attempts}): ${
+            error instanceof Error ? error.message : String(error)
+          }`
+        )
+        await new Promise((resolve) => setTimeout(resolve, 500))
+      }
+    }
   }
 }

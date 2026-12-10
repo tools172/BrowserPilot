@@ -219,11 +219,45 @@ LLM_TRANSPORT=node     pnpm dev     # 对照：Node 的 TLS 栈
 但 Node 侧 TLS 握手被 RST，而 Chromium 侧正常。详见 `04-agent.md` 2.6 节的实测数据。
 
 如果两种栈都超时（连 TCP 都不通），那是网络直接封了目标域名，只能走代理。
+
+### 6.8 F5 / `pnpm dev` 启动后窗口空白（`ERR_CONNECTION_REFUSED`）
+
+**现象**：VS Code 按 F5（或 `pnpm dev`）后 Electron 窗口空白，终端 / 调试控制台出现：
+
+```
+Failed to load URL: http://localhost:5173/ with error: ERR_CONNECTION_REFUSED
+UnhandledPromiseRejectionWarning: Error: ERR_CONNECTION_REFUSED
+```
+
+**原因**：Node 17+ 在 Windows 上会把 `localhost` 优先解析成 `::1`，Vite 默认 `host: 'localhost'`
+可能只绑定 IPv6 回环；Electron/Chromium 去连 `127.0.0.1` 时被拒绝。
+
+**修复**：`electron.vite.config.ts` 的 renderer 段显式绑定 IPv4：
+
+```ts
+renderer: {
+  server: { host: '127.0.0.1', port: 5173 },
+  // ...
+}
+```
+
+这样 `ELECTRON_RENDERER_URL` 也会是 `http://127.0.0.1:5173/`。另外 `MainWindow.load()`
+对 dev server 做了 12 次 × 500ms 的重试，避免"Electron 比 Vite 早几百毫秒"的偶发白屏；
+最终失败会打 `[window] renderer failed to load:`，而不是抛未处理的 Promise。
+
+排查命令：
+
+```powershell
+Get-NetTCPConnection -State Listen -LocalPort 5173   # 期望 127.0.0.1，不是 ::1
+Invoke-WebRequest http://127.0.0.1:5173/ -UseBasicParsing | Select-Object StatusCode
+```
+
 ## 7. 排错决策表
 
 | 现象 | 先看 | 多半是 |
 | --- | --- | --- |
 | 窗口空白 | DevTools Console（Ctrl+Shift+I） | 渲染进程异常 / CSP / preload 路径错 |
+| F5 / `pnpm dev` 后窗口空白，终端 `ERR_CONNECTION_REFUSED` | 5173 监听的是 `127.0.0.1` 还是 `::1` | dev server 绑到了 IPv6，见 6.8 |
 | 右侧浏览器不出现 | `pnpm cdp list` 有没有 `webview` target | 分区/`webviewTag` 未开 / attach 没触发 |
 | 工具调用报 "browser is not ready yet" | 主进程日志 | 后端还在启动，或切换后端时正在重启 |
 | 模型不回话 | 网络面板没有，因为请求在主进程 | 看主进程 stdout 的 `HTTP xxx` 错误 |
