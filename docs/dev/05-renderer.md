@@ -8,6 +8,7 @@
 App
 ├─ Sidebar              会话列表 + 底部设置入口
 │   └─ (sessions 列表、删除、切换)
+├─ Splitter ×2          左右两栏的可拖动分隔条（拖动改变栏宽）
 ├─ ChatPanel            对话区
 │   ├─ StatusPill       正在思考 / 正在调工具 / 就绪
 │   ├─ MessageItem*     用户气泡 / assistant 气泡
@@ -31,22 +32,22 @@ App
 列表里"取消"的条目由行内 `useEffect` 3 秒后自动 `dismiss`；完成项保留为本次会话的历史，
 圆环闪绿 6 秒后恢复中性色。主进程始终是唯一真相。
 
-### 1.0 三栏布局必须显式约束行高（踩过的坑）
+### 1.0 三栏布局必须显式约束高度（踩过的坑）
 
-`.app-shell` 只写 `grid-template-columns` 时，唯一的**隐式行**会按内容高度计算。长对话实测：
+早期三栏是 CSS Grid。`.app-shell` 只写 `grid-template-columns` 时，唯一的**隐式行**会按内容高度计算。长对话实测：
 容器 `height: 100vh` 是 901px，但 `grid-template-rows` 被内容撑到 **3890px**，于是
 `.chat-messages` 拿到的是 3736px 的"自然高度"、`scrollHeight === clientHeight`，
 **内部滚动彻底失效**，输入框也被推到视口外（`top: 3788`）。
 
-修复（`styles/app.css`）：
+当时的修复是显式写 `grid-template-rows: minmax(0, 1fr)`。现在三栏改成 flex（见 1.1），
+行高问题不复存在，但 **`min-height: 0` 仍然必须保留**：flex 子项默认 `min-height: auto`，
+内容一高同样会把容器撑破，`.chat-messages` 一样会失去内部滚动。
 
 ```css
-.app-shell { grid-template-rows: minmax(0, 1fr); }   /* 关键：行高必须被约束 */
-.chat, .sidebar, .browser-panel { min-height: 0; }   /* flex 子项才能正确收缩 */
+.app-shell { display: flex; height: 100vh; overflow: hidden; }
+.chat { flex: 1 1 0; min-height: 0; }          /* 中间对话区吃掉剩余宽度 */
 .chat-messages { min-height: 0; overflow-y: auto; }
 ```
-
-修完实测：`grid-template-rows: 901px`、`.chat-messages` 的 `clientHeight 747 / scrollHeight 3736`、可滚动、输入框回到 799。
 
 **自动跟随的规则**（`ChatPanel.tsx`）：
 
@@ -59,21 +60,37 @@ App
 
 用"滚轮意图 + 停止后判定"而不是直接比较 `scrollTop`，是因为我们自己也程序化改 `scrollTop`，
 两者混在一起会互相误判。
-### 1.1 布局状态（左右两栏都能收 / 放）
+### 1.1 布局状态（左右两栏能收、能放、能拖）
 
 | 状态 | store 字段 | 效果 |
 | --- | --- | --- |
 | 左栏折叠 | `sidebarCollapsed` | 264px → 52px 窄条，保留「展开 / 新建会话 / 设置」三个入口 |
 | 右栏折叠 | `browserCollapsed` | 右栏变 52px 窄条，露出当前标签的 favicon、新建标签、铺满按钮 |
 | 右栏铺满 | `browserMaximized` | 隐藏左栏与对话区，浏览器占满整个窗口 |
+| 左栏宽度 | `sidebarWidth` | 拖左分隔条调整，200–460px，默认 264 |
+| 右栏宽度 | `browserWidth` | 拖右分隔条调整，340–1400px（且不许把对话区压到 360px 以下），默认 640 |
 
 实现要点：
 
-- 三种状态都只是给 `.app-shell` 加 class（`is-sidebar-collapsed` / `is-browser-collapsed` / `is-browser-maximized`），
-  由 CSS Grid 的 `grid-template-columns` 决定列宽，**不重排 DOM**；
+- **中间对话区 `flex: 1`，两侧面板宽度走行内 `style`**。所有宽度计算集中在
+  `store/layout.ts` 的 `fitPaneWidths` / `clampSidebarWidth` / `clampBrowserWidth`——纯函数，
+  渲染时算一次，拖动时再用同一套上下限，行为和持久化不会各说各话；
+- **窗口变窄时先收右栏、再收左栏，但不改写用户设定的宽度**：`ResizeObserver` 只触发重算，
+  所以窗口重新变宽后两栏会自动回到用户拖出来的尺寸；
+- 分隔条是 `components/Splitter.tsx`，7px 宽（不是 1px），左侧画 1px 竖线当视觉分隔。
+  为什么不用 1px：`<webview>` 的命中区会溢出自己的布局盒约 1px，实测在 843.5px 处命中的是
+  webview 而不是 1px 宽的分隔条，用户有相当概率抓不住；
+- 拖动时 `setPointerCapture` + 全屏 `.splitter-shield` 遮罩 + `body.is-resizing`
+  （同时把 `.webview` / `.native-surface` 的 `pointer-events` 关掉），指针掠过网页也不会中断；
+  位移用 `requestAnimationFrame` 合并，避免带着 `<webview>` 每毫秒重排一次；
+- 无障碍：分隔条 `role="separator"` + `tabIndex=0`，←/→ 每次 8px（Shift 32px），
+  回车 / 双击恢复默认宽度；
+- 宽度存 `localStorage` 的 `browserpilot.layout.v1`（拖动结束、恢复默认时写）。布局是纯渲染层偏好，
+  不穿 IPC、也不进主进程的 `settings.json`；
 - 折叠右侧时 `browser-body` 只是 `display: none`：如果随折叠卸载 `<webview>`，页面会被重新加载、
   滚动位置和表单内容全丢——这是刻意保持挂载的原因；
 - `toggleBrowserMaximized()` 会顺带把 `browserCollapsed` 置为 false，避免"铺满了但仍是折叠条"的矛盾状态。
+
 | 两侧都折叠 | 右侧铺满 |
 | --- | --- |
 | ![折叠态](../assets/layout-collapsed.png) | ![铺满](../assets/layout-maximized.png) |
@@ -88,7 +105,9 @@ App
   sessions, activeSessionId, messages,      // 会话
   status, streaming, error,                 // 本轮对话状态
   browser,                                  // 主进程推来的 BrowserState 镜像
-  settingsOpen                              // 本地 UI 状态
+  settingsOpen,                             // 本地 UI 状态
+  sidebarCollapsed, browserCollapsed, browserMaximized,   // 三栏布局
+  sidebarWidth, browserWidth                // 两栏宽度（持久化在 localStorage）
 }
 ```
 
@@ -104,6 +123,9 @@ App
 | `abort()` / `dismissError()` | 透传 |
 | `saveSettings(next)` | `settings:save`（后端切换由主进程重启浏览器），把返回值写回 store |
 | `browserCommand(cmd)` | 透传 `browser:command`，失败写 error |
+| `toggleSidebar()` / `toggleBrowserCollapsed()` / `toggleBrowserMaximized()` | 三栏的折叠与铺满 |
+| `setSidebarWidth(w)` / `setBrowserWidth(w)` | 只改内存里的宽度；上下限由 `App` 用 `store/layout.ts` 先 clamp |
+| `persistLayout()` | 把当前两栏宽度写进 `localStorage`（拖动结束 / 恢复默认时调用） |
 | `handleChatEvent(event)` | **核心**：把 6 种流事件合并进 `messages` |
 
 ### 2.2 事件合并规则
