@@ -8,6 +8,7 @@ import { enableCdp } from './config/cdp'
 import { SettingsStore } from './config/SettingsStore'
 import { configureUserData } from './config/userData'
 import { registerIpcHandlers } from './ipc/registerIpcHandlers'
+import { resolveTransportKind } from './llm/httpTransport'
 import { applySecurityPolicies } from './security'
 import { SessionStore } from './sessions/SessionStore'
 import { MainWindow } from './window/MainWindow'
@@ -56,6 +57,7 @@ class Application {
 
     console.log(`[config] userData = ${userDataDir}`)
     console.log(`[config] settings = ${this.settings.path}`)
+    console.log(`[llm] transport = ${resolveTransportKind()} (LLM_TRANSPORT 可切换)`)
 
     this.browser.subscribe((state) => this.sendToRenderer(IPC.browser.state, state))
 

@@ -1,5 +1,6 @@
 import type { LlmProbeResult, LlmSettings } from '@shared/types'
 import type { ChatResult, StreamChatOptions, ToolCallRequest } from './types'
+import { llmFetch } from './httpTransport'
 
 interface DeltaToolCall {
   index?: number
@@ -19,6 +20,9 @@ interface CompletionChunk {
 /**
  * Minimal OpenAI-compatible client (works with DeepSeek, OpenAI, Ollama,
  * OpenRouter, vLLM, ...). Streaming SSE, tool calls, abort support.
+ *
+ * 传输层见 `httpTransport.ts`：默认走 Chromium 网络栈，避免 Node TLS 栈
+ * 在某些网络下被 TLS 指纹识别直接重置。
  */
 export class OpenAiCompatibleClient {
   constructor(private readonly settings: LlmSettings) {}
@@ -32,7 +36,7 @@ export class OpenAiCompatibleClient {
 
   async streamChat(options: StreamChatOptions): Promise<ChatResult> {
     const { messages, tools, signal, onText } = options
-    const response = await fetch(OpenAiCompatibleClient.resolveEndpoint(this.settings.baseUrl), {
+    const response = await llmFetch(OpenAiCompatibleClient.resolveEndpoint(this.settings.baseUrl), {
       method: 'POST',
       headers: this.headers(),
       signal,

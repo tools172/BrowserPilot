@@ -109,6 +109,43 @@ static resolveEndpoint(baseUrl: string): string {
   被识别为"用户主动停止"，写入一条"（已停止生成）"提示，不算错误。
 - 探活：`probe()` 发一条 `ping`（非流式短请求），返回 `{ ok, latencyMs, message }`，用于设置面板的"测试连接"。
 
+### 2.6 传输层：默认走 Chromium 网络栈
+
+`OpenAiCompatibleClient` 不直接用 Node 的 `fetch`，而是走 `src/main/llm/httpTransport.ts` 的
+`llmFetch()`——默认 `session.fromPartition('llm-transport').fetch()`，即 **Chromium 网络栈**。
+
+原因（2026-12 在一个存在 TLS 指纹识别的企业网络里实测，目标 `api.deepseek.com`）：
+
+| 请求发起方 | 结果 |
+| --- | --- |
+| Electron 主进程 `node:https`（Electron 自带 Node + BoringSSL） | TLS 握手阶段 **ECONNRESET**，6–13ms |
+| Electron 主进程 `fetch`（undici，同样落在 BoringSSL） | 同上，`ECONNRESET` |
+| **Electron `session.fetch`（Chromium 的握手）** | **401**，175ms |
+| 系统 `node.exe`（OpenSSL 3.5.8） | **401**，101ms |
+| `www.baidu.com`（上面两种栈） | 都正常 |
+
+TCP 能连上（27ms）、`rejectUnauthorized:false` 也同样被重置，说明拦截发生在 ClientHello 之后、
+证书校验之前——是**按 TLS 指纹放行/拦截**，不是 DNS、不是端口、不是证书问题。
+
+`session.fetch` 的能力已逐项验证，够本项目用：
+
+| 能力 | 验证结果 |
+| --- | --- |
+| 流式响应 | 9 段增量，首段 249ms、末段 1115ms（不是攒完再给） |
+| POST + 自定义头 | 原样到达（`Authorization`、`content-type` 都在） |
+| `AbortSignal` 中止 | 304ms 抛 `AbortError` |
+| 真实 API | `api.deepseek.com/v1/models` → 401（连通） |
+
+切换与观测：
+
+```bash
+LLM_TRANSPORT=node pnpm dev     # 强制回 Node 栈做对照
+```
+
+启动日志会打印当前选择：`[llm] transport = chromium (LLM_TRANSPORT 可切换)`。
+
+> 注意：`api.openai.com` 在这个网络里是 **TCP 层超时**（两种栈都不通），那不是指纹问题，
+> 客户端改不了，只能走代理/VPN。传输层选择只解决"握手被重置"这一类。
 ## 3. 工具系统
 
 ### 3.1 注册表

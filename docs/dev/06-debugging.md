@@ -199,6 +199,20 @@ node_modules\electron\dist\electron.exe .
 
 `MY_AGENT_USER_DATA` 只影响当前进程，不会改用户真实配置；卸载/重装本身也不会删配置
 （详见 `07-packaging.md` 与 `02-ipc-and-data.md` 6.1）。
+### 6.7 调用模型立刻失败（`fetch failed` / `ECONNRESET`）
+
+如果"测试连接"立刻报错（几毫秒），而浏览器能打开同一个网站，多半是网络在做 **TLS 指纹**拦截：
+
+```powershell
+# 当前传输层（启动日志里也有）
+LLM_TRANSPORT=chromium pnpm dev     # 默认
+LLM_TRANSPORT=node     pnpm dev     # 对照：Node 的 TLS 栈
+```
+
+判断依据：TCP 能连（`Test-NetConnection api.deepseek.com -Port 443` 为 True），
+但 Node 侧 TLS 握手被 RST，而 Chromium 侧正常。详见 `04-agent.md` 2.6 节的实测数据。
+
+如果两种栈都超时（连 TCP 都不通），那是网络直接封了目标域名，只能走代理。
 ## 7. 排错决策表
 
 | 现象 | 先看 | 多半是 |
