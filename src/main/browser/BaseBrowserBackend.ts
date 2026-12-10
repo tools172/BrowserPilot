@@ -80,6 +80,7 @@ export abstract class BaseBrowserBackend implements IBrowserBackend {
     const tab = this.tabs.get(tabId)
     if (!tab) return
 
+    this.context?.fileChoosers.detach(tabId)
     this.tabs.delete(tabId)
     await this.destroyView(tab)
 
@@ -201,6 +202,7 @@ export abstract class BaseBrowserBackend implements IBrowserBackend {
     tab.wc = wc
     tab.ready = true
     tab.error = null
+    this.context.fileChoosers.attach(tab.id, wc)
     this.wireEvents(tab, wc)
     this.syncFromWebContents(tab)
     this.emit({ type: 'changed' })
@@ -264,6 +266,7 @@ export abstract class BaseBrowserBackend implements IBrowserBackend {
       if (!guard()) return
       tab.loading = true
       tab.error = null
+      this.context?.fileChoosers.clearForNavigation(tab.id)
       this.emitChanged()
     })
 
@@ -338,6 +341,7 @@ export abstract class BaseBrowserBackend implements IBrowserBackend {
 
     wc.on('destroyed', () => {
       if (this.tabs.get(tab.id) !== tab) return
+      this.context?.fileChoosers.detach(tab.id)
       tab.wc = null
       tab.ready = false
       this.emitChanged()

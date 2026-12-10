@@ -1,12 +1,34 @@
 import type { BrowserWindow } from 'electron'
 import { webContents } from 'electron'
-import type { BrowserCommand, BrowserState, BrowserTabInfo, BrowserBackendKind, Rect } from '@shared/types'
+import type {
+  BrowserCommand,
+  BrowserState,
+  BrowserTabInfo,
+  BrowserBackendKind,
+  ChooseFileResult,
+  FileChooserInfo,
+  Rect
+} from '@shared/types'
 import type { SettingsStore } from '../config/SettingsStore'
 import { BrowserBackendFactory } from './BrowserBackendFactory'
+import type { FileChooserResult } from './FileChooserBroker'
+import { FileChooserBroker } from './FileChooserBroker'
 import type { IBrowserBackend } from './IBrowserBackend'
-import type { ActionResult, PageSnapshot, PageText } from './PageAutomation'
+import type {
+  ActionResult,
+  ClickOptions,
+  KeyModifier,
+  PageAutomation,
+  PageInfo,
+  PageSnapshot,
+  PageText,
+  TargetInfo,
+  TargetSpec,
+  TypeOptions
+} from './PageAutomation'
 
 export type BrowserStateListener = (state: BrowserState) => void
+export type UserFileChosenListener = (event: { tabId: string; files: string[] }) => void
 
 /**
  * Facade the rest of the app uses.
@@ -21,8 +43,10 @@ export class BrowserService {
 
   private backend: IBrowserBackend | null = null
   private hostWindow: BrowserWindow | null = null
+  private fileChoosers: FileChooserBroker | null = null
   private unsubscribe: (() => void) | null = null
   private statusText = ''
+  private readonly userFileListeners = new Set<UserFileChosenListener>()
 
   constructor(private readonly settings: SettingsStore) {}
 
@@ -32,6 +56,16 @@ export class BrowserService {
 
   async start(hostWindow: BrowserWindow): Promise<void> {
     this.hostWindow = hostWindow
+    this.fileChoosers?.dispose()
+    this.fileChoosers = new FileChooserBroker(hostWindow)
+    this.fileChoosers.subscribe((event) => {
+      this.emitState()
+      if (event.type === 'accepted' && event.source === 'user') {
+        for (const listener of this.userFileListeners) {
+          listener({ tabId: event.tabId, files: event.files })
+        }
+      }
+    })
     await this.mountBackend()
   }
 
@@ -40,6 +74,9 @@ export class BrowserService {
     this.unsubscribe = null
     await this.backend?.dispose()
     this.backend = null
+    this.fileChoosers?.dispose()
+    this.fileChoosers = null
+    this.userFileListeners.clear()
   }
 
   /** Re-creates the backend, e.g. after the user switches implementation. */
@@ -47,6 +84,7 @@ export class BrowserService {
     this.unsubscribe?.()
     this.unsubscribe = null
     await this.backend?.dispose()
+    this.fileChoosers?.reset()
     await this.mountBackend()
   }
 
@@ -65,7 +103,11 @@ export class BrowserService {
       this.emitState()
     })
 
-    await backend.init({ hostWindow: this.hostWindow, homeUrl: browser.homeUrl })
+    await backend.init({
+      hostWindow: this.hostWindow,
+      homeUrl: browser.homeUrl,
+      fileChoosers: this.requireFileChoosers()
+    })
     await backend.createTab(browser.homeUrl)
     this.emitState()
   }
@@ -84,13 +126,21 @@ export class BrowserService {
 
   getState(): BrowserState {
     if (!this.backend) {
-      return { backend: this.settings.get().browser.backend, tabs: [], activeTabId: null, statusText: '' }
+      return {
+        backend: this.settings.get().browser.backend,
+        tabs: [],
+        activeTabId: null,
+        statusText: '',
+        fileChooser: null
+      }
     }
+    const activeTabId = this.backend.getActiveTabId()
     return {
       backend: this.backend.kind,
       tabs: this.backend.listTabs(),
-      activeTabId: this.backend.getActiveTabId(),
-      statusText: this.statusText
+      activeTabId,
+      statusText: this.statusText,
+      fileChooser: activeTabId ? (this.fileChoosers?.getPending(activeTabId) ?? null) : null
     }
   }
 
@@ -219,34 +269,166 @@ export class BrowserService {
   }
 
   async snapshot(tabId?: string): Promise<PageSnapshot> {
-    return this.requireBackend().getAutomation(this.resolveTabId(tabId)).then((page) => page.snapshot())
+    return this.automation(tabId).then((page) => page.snapshot())
   }
 
   async readPage(tabId?: string, maxChars?: number): Promise<PageText> {
-    const page = await this.requireBackend().getAutomation(this.resolveTabId(tabId))
+    const page = await this.automation(tabId)
     return page.read(maxChars)
   }
 
-  async clickRef(ref: number, tabId?: string): Promise<ActionResult> {
-    const page = await this.requireBackend().getAutomation(this.resolveTabId(tabId))
-    const result = await page.click(ref)
-    await this.settle()
+  async pageInfo(tabId?: string): Promise<PageInfo> {
+    const page = await this.automation(tabId)
+    return page.info()
+  }
+
+  /** Page zoom of the tab (1 = 100%). */
+  async zoom(tabId?: string): Promise<number> {
+    const page = await this.automation(tabId)
+    return page.zoom()
+  }
+
+  /** Sets the page zoom; zooming out widens the CSS viewport for narrow panels. */
+  async setZoom(factor: number, tabId?: string): Promise<number> {
+    const page = await this.automation(tabId)
+    return page.setZoom(factor)
+  }
+
+  /** Resolves a target (ref / selector / text) and reports where it is. */
+  async locate(spec: TargetSpec, tabId?: string): Promise<TargetInfo> {
+    const page = await this.automation(tabId)
+    return page.target(spec)
+  }
+
+  async click(spec: TargetSpec, options: ClickOptions = {}, tabId?: string): Promise<ActionResult> {
+    const target = this.resolveTabId(tabId)
+    // Arm chooser interception before the click: the reaction is synchronous.
+    await this.fileChoosers?.prepare(target)
+    const page = await this.requireBackend().getAutomation(target)
+    const result = await page.click(spec, options)
+    if (result.ok) await this.settle(target)
     return result
   }
 
-  async typeInto(ref: number, text: string, submit = false, tabId?: string): Promise<ActionResult> {
-    const page = await this.requireBackend().getAutomation(this.resolveTabId(tabId))
-    const result = await page.type(ref, text, submit)
-    await this.settle()
+  async hover(spec: TargetSpec, tabId?: string): Promise<ActionResult> {
+    const page = await this.automation(tabId)
+    return page.hover(spec)
+  }
+
+  async typeInto(
+    spec: TargetSpec,
+    text: string,
+    options: TypeOptions = {},
+    tabId?: string
+  ): Promise<ActionResult> {
+    const target = this.resolveTabId(tabId)
+    const page = await this.requireBackend().getAutomation(target)
+    const result = await page.type(spec, text, options)
+    if (result.ok && options.submit) await this.settle(target)
     return result
   }
 
-  /** Attaches a local file to a file input (see `PageAutomation.upload`). */
-  async uploadFile(ref: number, filePath: string, tabId?: string): Promise<ActionResult> {
-    const page = await this.requireBackend().getAutomation(this.resolveTabId(tabId))
-    const result = await page.upload(ref, filePath)
-    await this.settle()
+  async pressKey(key: string, modifiers: KeyModifier[] = [], tabId?: string): Promise<ActionResult> {
+    const target = this.resolveTabId(tabId)
+    const page = await this.requireBackend().getAutomation(target)
+    page.pressKey(key, modifiers)
+    await this.settle(target)
+    return { ok: true, detail: `pressed ${modifiers.length ? `${modifiers.join('+')}+` : ''}${key}` }
+  }
+
+  async selectOption(ref: number, value: string, tabId?: string): Promise<ActionResult> {
+    const target = this.resolveTabId(tabId)
+    const page = await this.requireBackend().getAutomation(target)
+    const result = await page.select(ref, value)
+    if (result.ok) await this.settle(target)
     return result
+  }
+
+  async field(spec: TargetSpec, tabId?: string): Promise<ActionResult> {
+    const page = await this.automation(tabId)
+    return page.field(spec)
+  }
+
+  async evaluate(expression: string, tabId?: string): Promise<{ ok: boolean; value?: string; error?: string }> {
+    const target = this.resolveTabId(tabId)
+    // `browser_eval` is also used to click page buttons, so arm interception too.
+    await this.fileChoosers?.prepare(target)
+    const page = await this.requireBackend().getAutomation(target)
+    return page.evaluate(expression)
+  }
+
+  async waitFor(
+    condition: { selector?: string; text?: string; gone?: boolean; timeoutMs?: number },
+    tabId?: string
+  ): Promise<ActionResult> {
+    const page = await this.automation(tabId)
+    return page.waitFor(
+      condition.selector ?? null,
+      condition.text ?? null,
+      condition.gone === true,
+      condition.timeoutMs ?? 8_000
+    )
+  }
+
+  /** Attaches local files to a file input (see `PageAutomation.upload`). */
+  async uploadFiles(ref: number, files: string[], tabId?: string): Promise<ActionResult> {
+    const target = this.resolveTabId(tabId)
+    const page = await this.requireBackend().getAutomation(target)
+    const result = await page.upload(ref, files)
+    if (result.ok) await this.settle(target)
+    return result
+  }
+
+  /* ---------------------------------------------------------------------- */
+  /* File chooser                                                           */
+  /* ---------------------------------------------------------------------- */
+
+  /** The chooser a page is currently waiting on (null when there is none). */
+  getFileChooser(tabId?: string): FileChooserInfo | null {
+    const target = this.resolveTabId(tabId)
+    return this.fileChoosers?.getPending(target) ?? null
+  }
+
+  /** Result of the tab's most recent chooser (useful for a late `status` query). */
+  getLastFileChooser(tabId?: string): { status: 'accepted' | 'cancelled'; files: string[]; at: number } | null {
+    const target = this.resolveTabId(tabId)
+    return this.fileChoosers?.getLast(target) ?? null
+  }
+
+  /** Attaches files the agent already knows to the waiting chooser. */
+  async uploadToChooser(files: string[], tabId?: string): Promise<FileChooserResult> {
+    const target = this.resolveTabId(tabId)
+    const result = await this.requireFileChoosers().accept(target, files, 'agent')
+    if (result.ok) await this.settle(target)
+    return result
+  }
+
+  /** Lets the user pick a file in an app-owned dialog and attaches it. */
+  async chooseFile(tabId?: string): Promise<ChooseFileResult> {
+    const target = this.resolveTabId(tabId)
+    const result = await this.requireFileChoosers().openForUser(target)
+    if (result.ok) await this.settle(target)
+    return {
+      ok: result.ok,
+      cancelled: result.cancelled === true,
+      files: result.files ?? [],
+      ...(result.error ? { error: result.error } : {})
+    }
+  }
+
+  /** Dismisses the waiting chooser. */
+  async cancelFileChooser(tabId?: string): Promise<void> {
+    const target = this.resolveTabId(tabId)
+    await this.requireFileChoosers().cancel(target, 'user')
+  }
+
+  /**
+   * Fires when the *user* (not the agent) selected files in the app-owned
+   * dialog, so the agent can resume the task without an extra message.
+   */
+  onUserFileChosen(listener: UserFileChosenListener): () => void {
+    this.userFileListeners.add(listener)
+    return () => this.userFileListeners.delete(listener)
   }
 
   async scrollPage(
@@ -255,8 +437,13 @@ export class BrowserService {
     ref: number | null = null,
     tabId?: string
   ): Promise<ActionResult> {
-    const page = await this.requireBackend().getAutomation(this.resolveTabId(tabId))
+    const page = await this.automation(tabId)
     return page.scroll(mode, amount, ref)
+  }
+
+  private async automation(tabId?: string): Promise<PageAutomation> {
+    const backend = this.requireBackend()
+    return backend.getAutomation(this.resolveTabId(tabId))
   }
 
   /** Waits (bounded) for the active tab to finish loading. */
@@ -272,12 +459,19 @@ export class BrowserService {
     return tab
   }
 
-  /** Gives SPA navigations a beat to react to a click / submit. */
-  private async settle(): Promise<void> {
+  /**
+   * Gives SPA navigations a beat to react to a click / submit.
+   *
+   * `tabId` is the tab the action actually ran on, not the foreground tab: the
+   * agent may operate a background tab, and waiting on the wrong tab would both
+   * miss the navigation and delay the next step.
+   */
+  private async settle(tabId?: string): Promise<void> {
     await delay(400)
-    const activeId = this.backend?.getActiveTabId()
-    if (activeId && this.backend?.getTab(activeId)?.loading) {
-      await this.waitForLoad(activeId, 8_000).catch(() => undefined)
+    const id = tabId ?? this.backend?.getActiveTabId()
+    if (!id) return
+    if (this.backend?.getTab(id)?.loading) {
+      await this.waitForLoad(id, 8_000).catch(() => undefined)
     }
     await delay(150)
   }
@@ -302,6 +496,11 @@ export class BrowserService {
   private requireBackend(): IBrowserBackend {
     if (!this.backend) throw new Error('browser is not ready yet')
     return this.backend
+  }
+
+  private requireFileChoosers(): FileChooserBroker {
+    if (!this.fileChoosers) throw new Error('browser is not ready yet')
+    return this.fileChoosers
   }
 }
 

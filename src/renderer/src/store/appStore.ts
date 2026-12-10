@@ -17,7 +17,8 @@ const EMPTY_BROWSER: BrowserState = {
   backend: 'webview',
   tabs: [],
   activeTabId: null,
-  statusText: ''
+  statusText: '',
+  fileChooser: null
 }
 
 interface AppStore {
@@ -65,6 +66,8 @@ interface AppStore {
   saveSettings(next: AppSettings): Promise<void>
 
   browserCommand(command: BrowserCommand): void
+  chooseFile(tabId?: string): void
+  cancelFileChooser(tabId?: string): void
   cancelDownload(id: string): void
   resumeDownload(id: string): void
   dismissDownload(id: string): void
@@ -207,6 +210,25 @@ export const useAppStore = create<AppStore>()((set, get) => ({
     })
   },
 
+  chooseFile(tabId) {
+    window.api.browser
+      .chooseFile(tabId)
+      .then((result) => {
+        if (!result.ok && !result.cancelled) {
+          set({ error: result.error ?? 'file selection failed' })
+        }
+      })
+      .catch((error: unknown) => {
+        set({ error: error instanceof Error ? error.message : String(error) })
+      })
+  },
+
+  cancelFileChooser(tabId) {
+    window.api.browser.cancelFileChooser(tabId).catch((error: unknown) => {
+      set({ error: error instanceof Error ? error.message : String(error) })
+    })
+  },
+
   cancelDownload(id) {
     window.api.downloads.cancel(id).catch(() => undefined)
   },
@@ -276,7 +298,9 @@ export const useAppStore = create<AppStore>()((set, get) => ({
         })
         break
       case 'status':
-        set({ status: event.status })
+        // 主进程也可能主动起一轮（例如用户选完文件后的 [应用事件]）；
+        // 这时渲染层没有走过 send()，要靠状态事件把 streaming 打开。
+        set({ status: event.status, streaming: event.status.phase !== 'idle' })
         break
       case 'session-title':
         set({

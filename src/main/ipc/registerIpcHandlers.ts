@@ -2,7 +2,16 @@ import { app, ipcMain, session, shell } from 'electron'
 import type { BrowserWindow, IpcMainInvokeEvent } from 'electron'
 import { IPC } from '@shared/channels'
 import { BROWSER_PARTITION } from '@shared/defaults'
-import type { AppInfo, AppSettings, BrowserCommand, BrowserDataScope, DownloadInfo, LlmSettings, Rect } from '@shared/types'
+import type {
+  AppInfo,
+  AppSettings,
+  BrowserCommand,
+  BrowserDataScope,
+  ChooseFileResult,
+  DownloadInfo,
+  LlmSettings,
+  Rect
+} from '@shared/types'
 import type { AgentRunner } from '../agent/AgentRunner'
 import type { BrowserService } from '../browser/BrowserService'
 import type { SettingsStore } from '../config/SettingsStore'
@@ -117,6 +126,11 @@ export function registerIpcHandlers(deps: IpcDependencies): void {
         throw new Error(`unsupported data scope: ${String(scope)}`)
     }
   })
+
+  handle<ChooseFileResult>(IPC.browser.chooseFile, async (tabId?: string) => browser.chooseFile(tabId))
+  handle<void>(IPC.browser.cancelFileChooser, async (tabId?: string) =>
+    browser.cancelFileChooser(tabId)
+  )
 
   /* ----------------------------------------------------------- downloads -- */
   handle<DownloadInfo[]>(IPC.downloads.list, async () => downloads.list())

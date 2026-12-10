@@ -13,12 +13,15 @@ import { WebviewHost } from './browser/WebviewHost'
 export function BrowserPanel() {
   const browser = useAppStore((state) => state.browser)
   const browserCommand = useAppStore((state) => state.browserCommand)
+  const chooseFile = useAppStore((state) => state.chooseFile)
+  const cancelFileChooser = useAppStore((state) => state.cancelFileChooser)
   const collapsed = useAppStore((state) => state.browserCollapsed)
   const maximized = useAppStore((state) => state.browserMaximized)
   const toggleCollapsed = useAppStore((state) => state.toggleBrowserCollapsed)
   const toggleMaximized = useAppStore((state) => state.toggleBrowserMaximized)
 
   const activeTab = browser.tabs.find((tab) => tab.id === browser.activeTabId) ?? null
+  const chooser = browser.fileChooser
 
   const panelClass = [
     'browser-panel',
@@ -66,9 +69,47 @@ export function BrowserPanel() {
           onToggleMaximize={toggleMaximized}
           onCollapse={toggleCollapsed}
         />
+        {chooser && (
+          <div className="file-chooser-bar" role="status" title={chooser.accept || '任意文件'}>
+            <div className="file-chooser-text">
+              <strong>网页请求选择文件</strong>
+              <span>
+                {describeAccept(chooser.accept)}
+                {chooser.multiple ? '（可多选）' : ''} ·{' '}
+                {chooser.fillable ? '选择后智能体会自动继续' : '请在网页内手动选择文件'}
+              </span>
+            </div>
+            {chooser.fillable && (
+              <button
+                type="button"
+                className="file-chooser-primary"
+                onClick={() => chooseFile(chooser.tabId)}
+              >
+                选择文件…
+              </button>
+            )}
+            <button type="button" onClick={() => cancelFileChooser(chooser.tabId)}>
+              取消
+            </button>
+          </div>
+        )}
         <WebviewHost />
         <StatusBar browser={browser} />
       </div>
     </section>
   )
+}
+
+/** Human label for the input's accept attribute; raw value stays in the tooltip. */
+function describeAccept(accept: string): string {
+  if (!accept) return '任意文件'
+  const tokens = accept
+    .split(',')
+    .map((token) => token.trim().toLowerCase())
+    .filter(Boolean)
+  if (tokens.some((token) => token === 'image/*' || token.startsWith('image/'))) return '图片'
+  if (tokens.some((token) => token === 'video/*' || token.startsWith('video/'))) return '视频'
+  if (tokens.some((token) => token === 'audio/*' || token.startsWith('audio/'))) return '音频'
+  if (tokens.some((token) => token === 'application/pdf' || token === '.pdf')) return 'PDF'
+  return tokens.join('、')
 }
