@@ -7,6 +7,7 @@ import type {
   BrowserDataScope,
   BrowserState,
   ChatStreamEvent,
+  DownloadInfo,
   LlmSettings,
   Rect,
   RendererApi
@@ -54,6 +55,18 @@ const api: RendererApi = {
     attach: (tabId: string, guestId: number) => ipcRenderer.send(IPC.browser.attach, tabId, guestId),
     reportBounds: (rect: Rect) => ipcRenderer.send(IPC.browser.bounds, rect),
     onState: (listener: (state: BrowserState) => void) => subscribe(IPC.browser.state, listener)
+  },
+  downloads: {
+    list: () => ipcRenderer.invoke(IPC.downloads.list),
+    cancel: (id: string) => ipcRenderer.invoke(IPC.downloads.cancel, id),
+    resume: (id: string) => ipcRenderer.invoke(IPC.downloads.resume, id),
+    open: (id: string) => ipcRenderer.invoke(IPC.downloads.open, id),
+    showInFolder: (id: string) => ipcRenderer.invoke(IPC.downloads.showInFolder, id),
+    saveAs: (id: string) => ipcRenderer.invoke(IPC.downloads.saveAs, id),
+    openFolder: () => ipcRenderer.invoke(IPC.downloads.openFolder),
+    dismiss: (id: string) => ipcRenderer.invoke(IPC.downloads.dismiss, id),
+    onChanged: (listener: (items: DownloadInfo[]) => void) =>
+      subscribe(IPC.downloads.changed, listener)
   }
 }
 

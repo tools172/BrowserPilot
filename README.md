@@ -26,6 +26,9 @@
 - 标签栏（新建 / 切换 / 关闭）、地址栏（网址或搜索词）、前进 / 后退 / 刷新 / 停止、底部状态栏。
 - 渲染后端可在设置中**运行时切换**：`webview`（默认）与 `WebContentsView`（原生视图）。
 - 独立持久化分区 `persist:agent-browser`，登录态可保留。
+- **下载**：页面触发的下载自动保存到系统"下载"文件夹（同名自动加 ` (1)`），不弹保存对话框；
+  工具栏的小图标用**圆环**显示进度（多任务合并计算），完成后整圈变绿；悬浮看文件名/速度摘要，
+  点击展开浮层列表（打开 / 位置 / 另存为… / 取消 / 继续），"另存为…"是唯一会弹文件对话框的入口。
 
 **智能体**
 - 专业系统提示词：限定角色、能力边界、工作循环、安全边界与回答风格。
@@ -77,8 +80,9 @@ src/
 │   ├── index.ts               # 组合根（依赖注入）
 │   ├── window/MainWindow.ts   # 窗口创建与外壳安全策略
 │   ├── security.ts            # 全进程加固（webview 清洗、禁止外壳导航）
-│   ├── config/                # SettingsStore（settings.json）、cdp.ts（9333 调试端口）
-│   ├── sessions/SessionStore.ts
+│   ├── config/                # SettingsStore、profilePaths（sessions/ web_cache/）、cdp.ts（9333）
+│   ├── sessions/SessionStore.ts # 会话：一会话一文件（sessions/<id>.json）
+│   ├── downloads/DownloadService.ts # 下载跟踪：will-download → 下载图标/浮层
 │   ├── browser/               # IBrowserBackend / Base / Factory / Service / 页面自动化 / backends
 │   ├── agent/                 # 系统提示词、AgentRunner、tools（注册表 + 13 个工具）
 │   ├── llm/OpenAiCompatibleClient.ts # SSE 流式 + tool_calls 重组 + 中止
@@ -240,12 +244,16 @@ $env:ELECTRON_BUILDER_BINARIES_MIRROR="https://npmmirror.com/mirrors/electron-bu
 - 对话内容以纯文本 + 链接识别呈现，未引入 Markdown 渲染器（保持依赖精简，可后续替换 `MessageItem`）。
 - 页面自动化不跨 `<iframe>`、不进 Shadow DOM；部分"伪按钮"（0 尺寸元素）会被快照过滤。
 - `WebContentsView` 后端为实验实现：原生视图覆盖渲染层，窗口缩放瞬间可能有一帧错位。
-- 暂未实现：页面截图（多模态输入）、下载管理、会话导出 / 搜索、自动更新。
-- `sessions.json` / `settings.json` 存于 Electron `userData` 目录 `%APPDATA%\BrowserPilot`（设置面板底部会显示完整路径）。
+- 暂未实现：页面截图（多模态输入）、会话导出 / 搜索、自动更新。
+- 数据都存于 Electron `userData` 目录 `%APPDATA%\BrowserPilot`（设置面板"关于"会显示完整路径）：
+  `settings.json` 在根上，会话按"一会话一文件"存在 `sessions\`，网页缓存 / Cookie / localStorage 在 `web_cache\`。
   **卸载/重装不会删除它们**；每次保存会额外写一份 `settings.json.bak`，主文件丢失时启动自动还原。
   需要干净 profile 做实验时用 `MY_AGENT_USER_DATA=<dir>`，不要删真实目录。
+- 下载的文件保存到系统"下载"文件夹，不弹保存对话框（`MY_AGENT_DOWNLOAD_DIR=<dir>` 可覆盖，方便测试）。
 - 项目曾用名 `my-agent-app`：升级到当前版本后首次启动，会自动把旧目录里的
-  `settings.json` / `settings.json.bak` / `sessions.json` 复制到 `%APPDATA%\BrowserPilot`（日志会打印迁移记录）。
+  `settings.json` / `settings.json.bak` / `sessions.json` 复制到 `%APPDATA%\BrowserPilot`（日志会打印迁移记录）；
+  旧的单个 `sessions.json` 会在首次启动时拆成 `sessions\<id>.json`，原文件改名为 `sessions.json.bak`。
+  旧版本留下的网页缓存（profile 根上的 `Partitions\` / `Cache\`）不会迁移，升级后网站可能需要重新登录一次。
 
 ---
 

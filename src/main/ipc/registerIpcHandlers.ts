@@ -2,10 +2,11 @@ import { app, ipcMain, session, shell } from 'electron'
 import type { BrowserWindow, IpcMainInvokeEvent } from 'electron'
 import { IPC } from '@shared/channels'
 import { BROWSER_PARTITION } from '@shared/defaults'
-import type { AppInfo, AppSettings, BrowserCommand, BrowserDataScope, LlmSettings, Rect } from '@shared/types'
+import type { AppInfo, AppSettings, BrowserCommand, BrowserDataScope, DownloadInfo, LlmSettings, Rect } from '@shared/types'
 import type { AgentRunner } from '../agent/AgentRunner'
 import type { BrowserService } from '../browser/BrowserService'
 import type { SettingsStore } from '../config/SettingsStore'
+import type { DownloadService } from '../downloads/DownloadService'
 import { OpenAiCompatibleClient } from '../llm/OpenAiCompatibleClient'
 import type { SessionStore } from '../sessions/SessionStore'
 
@@ -13,6 +14,7 @@ export interface IpcDependencies {
   settings: SettingsStore
   sessions: SessionStore
   browser: BrowserService
+  downloads: DownloadService
   runner: AgentRunner
   cdpPort: number | null
   getWindow: () => BrowserWindow | null
@@ -23,7 +25,7 @@ export interface IpcDependencies {
  * call comes from our own window, so a compromised webview cannot drive the app.
  */
 export function registerIpcHandlers(deps: IpcDependencies): void {
-  const { settings, sessions, browser, runner, cdpPort, getWindow } = deps
+  const { settings, sessions, browser, downloads, runner, cdpPort, getWindow } = deps
 
   const trusted = (event: IpcMainInvokeEvent): boolean => {
     const window = getWindow()
@@ -43,6 +45,8 @@ export function registerIpcHandlers(deps: IpcDependencies): void {
     electron: process.versions.electron,
     platform: process.platform,
     configPath: settings.path,
+    sessionsPath: sessions.directory,
+    cachePath: app.getPath('sessionData'),
     cdpPort
   }))
 
@@ -113,6 +117,16 @@ export function registerIpcHandlers(deps: IpcDependencies): void {
         throw new Error(`unsupported data scope: ${String(scope)}`)
     }
   })
+
+  /* ----------------------------------------------------------- downloads -- */
+  handle<DownloadInfo[]>(IPC.downloads.list, async () => downloads.list())
+  handle<void>(IPC.downloads.cancel, async (id: string) => downloads.cancel(id))
+  handle<void>(IPC.downloads.resume, async (id: string) => downloads.resume(id))
+  handle<void>(IPC.downloads.open, async (id: string) => downloads.open(id))
+  handle<void>(IPC.downloads.showInFolder, async (id: string) => downloads.showInFolder(id))
+  handle<void>(IPC.downloads.saveAs, async (id: string) => downloads.saveAs(id))
+  handle<void>(IPC.downloads.openFolder, async () => downloads.openFolder())
+  handle<void>(IPC.downloads.dismiss, async (id: string) => downloads.dismiss(id))
 
   ipcMain.on(IPC.browser.attach, (event, tabId: string, guestId: number) => {
     const window = getWindow()

@@ -18,7 +18,7 @@
 
 | 通道 | 入参 | 返回 | Handler 位置 |
 | --- | --- | --- | --- |
-| `app:info` | — | `AppInfo`（版本、Electron 版本、平台、配置路径、CDP 端口） | `registerIpcHandlers` |
+| `app:info` | — | `AppInfo`（版本、Electron 版本、平台、配置路径、会话目录、网页缓存目录、CDP 端口） | `registerIpcHandlers` |
 | `app:open-external` | `url` | `void` | 只允许 `http(s)`，交给系统浏览器 |
 | `settings:get` | — | `AppSettings` | `SettingsStore.get()` |
 | `settings:save` | `AppSettings` | `AppSettings` | 落盘；**后端类型变了会触发 `browser.restart()`** |
@@ -33,6 +33,14 @@
 | `browser:get-state` | — | `BrowserState` | 渲染进程初始化时拉一次 |
 | `browser:available-backends` | — | `BackendOption[]` | 设置面板的下拉项 |
 | `browser:command` | `BrowserCommand` | `void` | 地址栏/标签栏/前进后退等 UI 动作 |
+| `downloads:list` | — | `DownloadInfo[]` | 当前下载列表（初始化时拉一次） |
+| `downloads:cancel` | `id` | `void` | 取消进行中的下载 |
+| `downloads:resume` | `id` | `void` | 断点续传（仅 `canResume` 的中断项） |
+| `downloads:open` | `id` | `void` | 用系统默认程序打开已完成的文件 |
+| `downloads:show-in-folder` | `id` | `void` | 在资源管理器中定位文件 |
+| `downloads:save-as` | `id` | `void` | 弹保存对话框，把已完成文件另存一份 |
+| `downloads:open-folder` | — | `void` | 打开系统"下载"文件夹 |
+| `downloads:dismiss` | `id` | `void` | 从下载列表移除（取消项几秒后自动移除） |
 
 ### 2.2 单向事件（`send`）
 
@@ -41,6 +49,7 @@
 | `browser:attach` | 渲染 → 主 | `tabId, guestId` | `<webview>` 挂载完成后回传自己的 `webContents.id` |
 | `browser:bounds` | 渲染 → 主 | `Rect` | 浏览器面板视口矩形，供原生后端定位 |
 | `browser:state` | 主 → 渲染 | `BrowserState` | 任何标签变化都会推一次完整快照 |
+| `downloads:changed` | 主 → 渲染 | `DownloadInfo[]` | 下载开始/进度/完成/移除时推完整列表（进度已按 120ms 合并） |
 | `chat:event` | 主 → 渲染 | `ChatStreamEvent` | 见 2.3 |
 
 ### 2.3 `ChatStreamEvent` 的六种消息
@@ -116,13 +125,32 @@ BrowserState { backend, tabs, activeTabId, statusText }
 
 ## 6. 持久化
 
-所有数据都在 Electron 的 `userData` 目录（设置面板里会显示完整路径）：
+所有数据都在 Electron 的 `userData` 目录（设置面板里会显示完整路径），并按用途分成子目录：
 
-| 文件 | 内容 | 写入时机 |
+```
+%APPDATA%\BrowserPilot\                  # userData（开发态与安装版同一个 profile）
+├─ settings.json / settings.json.bak     # 模型与浏览器配置
+├─ sessions\                             # 会话数据：一个会话一个文件
+│  └─ s_<uuid>.json                      # 内容就是一个 Session
+└─ web_cache\                            # 网页侧 Chromium 数据（Electron sessionData）
+   ├─ Cache\ / Code Cache\ / GPUCache\
+   ├─ Network\                           # Cookie、网络状态
+   ├─ Local Storage\ / Session Storage\
+   └─ Partitions\agent-browser\          # 内嵌浏览器的持久化分区
+```
+
+| 路径 | 内容 | 写入时机 |
 | --- | --- | --- |
 | `settings.json` | `{ llm: {...}, browser: {...} }` | 用户点"保存"时 |
 | `settings.json.bak` | 同上，上一份的快照 | 每次保存后紧接着复制 |
-| `sessions.json` | `{ sessions: Session[] }` | 任何消息变更后 **400ms 防抖**，以及每轮对话结束时 `flush()` |
+| `sessions\<id>.json` | 单个 `Session`（含全部消息） | 任何消息变更后 **400ms 防抖**（只写变化的会话），以及每轮对话结束 / 退出时 `flush()` |
+| `web_cache\` | HTTP 缓存、Cookie、localStorage 等 | 由 Chromium 自己管理；设置面板的"清空缓存/Cookie"走 `session.clearCache()` 等 API |
+
+`web_cache` 就是 Electron 的 **`sessionData`** 目录：`configureUserData()` 调用
+`app.setPath('sessionData', join(userData, 'web_cache'))`，把网页侧数据从 profile 根收进独立子目录。
+这一步**必须在 `app.ready` 之前**完成（`src/main/index.ts` 的模块顶层），否则 Chromium 已经按默认位置
+初始化过了。`webview` / `WebContentsView` 共用的分区仍是 `persist:agent-browser`，只是它的落点变成了
+`web_cache\Partitions\agent-browser\`。
 
 > **目录名**：`%APPDATA%\BrowserPilot`。目录名来自 `app.getName()`，而 Electron 优先读
 > `package.json` 的 `productName`（`BrowserPilot`），所以开发态与安装版是**同一个 profile**
@@ -131,6 +159,8 @@ BrowserState { backend, tabs, activeTabId, statusText }
 > ```
 > [config] userData = C:\Users\<you>\AppData\Roaming\BrowserPilot
 > [config] settings = C:\Users\<you>\AppData\Roaming\BrowserPilot\settings.json
+> [config] sessions = C:\Users\<you>\AppData\Roaming\BrowserPilot\sessions
+> [config] web cache = C:\Users\<you>\AppData\Roaming\BrowserPilot\web_cache
 > ```
 >
 > **项目改名的迁移**：更早的版本项目名为 `my-agent-app`，目录是 `%APPDATA%\my-agent-app`。
@@ -141,7 +171,15 @@ BrowserState { backend, tabs, activeTabId, statusText }
 > [config] 已从旧 profile 迁移：settings.json, settings.json.bak, sessions.json
 > ```
 >
-> 只迁这三样，不迁 Chromium 缓存（`Partitions/` 里的 webview 登录态等）——搬整个 profile 风险更大。
+> **旧会话文件的拆分**：老版本把全部会话写在一个 `sessions.json` 里。`SessionStore.load()` 发现
+> `<userData>\sessions.json` 就把它拆成 `sessions\<id>.json`，原文件改名为 `sessions.json.bak` 留底：
+>
+> ```
+> [sessions] 已把 sessions.json 拆成 3 个文件（目录 ...\BrowserPilot\sessions）
+> ```
+>
+> 只迁配置与会话，**不迁 Chromium 缓存**：旧版本留在 profile 根上的 `Partitions\`、`Cache\` 等目录
+> 不会被搬进 `web_cache\`，升级后网站登录态需要重新登录一次（旧目录可以直接删）。
 
 ### 6.1 配置丢失与恢复
 
@@ -149,7 +187,7 @@ BrowserState { backend, tabs, activeTabId, statusText }
   `settings.json` 仍在）。
 - **每次保存都会留一份 `.bak`**；启动时若 `settings.json` 不见了而 `.bak` 还在，会用备份自动还原，
   并在日志里打一条 `[settings] settings.json 缺失，已从 ... 还原`。
-- 想彻底重置：删掉 `settings.json` **和** `settings.json.bak`（以及 `sessions.json`）。
+- 想彻底重置：删掉 `settings.json` **和** `settings.json.bak`（以及 `sessions\` 与 `web_cache\`）。
 - 想换一个干净 profile 做实验（自动化、多实例），不要删真实目录，用环境变量：
 
   ```powershell
@@ -157,9 +195,11 @@ BrowserState { backend, tabs, activeTabId, statusText }
   node_modules\electron\dist\electron.exe .
   ```
 
-### 6.1 `JsonFileStore`
+  `MY_AGENT_USER_DATA` 同时改变 `sessions\`、`web_cache\` 的落点（都在这一个临时目录下）。
 
-`src/main/util/JsonFileStore.ts` 解决三个问题：
+### 6.2 `JsonFileStore`
+
+`src/main/util/JsonFileStore.ts` 解决三个问题（`settings.json` 在用；会话已改为一会话一文件，见 6.3）：
 
 1. **原子写**：先写 `xxx.tmp` 再 `rename`，断电不会留下半个 JSON。
 2. **容错读**：文件不存在 / JSON 损坏 → 返回默认值，而不是让应用起不来。
@@ -171,10 +211,14 @@ const settings = await store.read()   // 深合并默认值
 await store.write(next)               // tmp + rename
 ```
 
-### 6.2 `SessionStore` 为什么防抖
+### 6.3 `SessionStore` 为什么防抖
 
 流式对话里 `appendMessage` 会随每个工具调用发生，但**不会**每个 token 都调用（delta 只在内存里累加，
-流结束后才 append 一次完整消息）。真正的高频点是"一次对话 10 个工具调用"，防抖把 10 次写盘压成 1 次。
+流结束后才 append 一次完整消息）。真正的高频点是"一次对话 10 个工具调用"。
+
+现在一个会话一个文件，`SessionStore` 维护 `dirty` / `removed` 两个集合：一次防抖窗口内只重写
+**变化过的会话**，而不是整个 `sessions.json`；删除会话时对应的文件也在同一个窗口里删掉。
+写文件同样先写 `<id>.json.tmp` 再 `rename`，崩溃不会留下半个 JSON。
 
 `flush()` 在 `AgentRunner` 的 `finally` 里被调用，保证"用户看到 done 时数据已经落盘"。
 

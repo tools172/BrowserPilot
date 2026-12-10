@@ -82,7 +82,7 @@ export function ChatPanel() {
             <div className="empty-mark">◎</div>
             <h2>用对话操控右侧浏览器</h2>
             <p>它可以直接打开网页、点击、输入、翻页，并把结果整理给你。</p>
-            <p className="empty-note">针对浏览器控制的专业agent应用，相较通用 Agent 可节省大量token。</p>
+            <p className="empty-note">专为网页访问而生的agent，相较通用 Agent 可节省大量token。</p>
             <div className="suggestions">
               {SUGGESTIONS.map((suggestion) => (
                 <button

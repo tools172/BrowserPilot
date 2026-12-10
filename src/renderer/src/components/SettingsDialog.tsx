@@ -235,6 +235,8 @@ export function SettingsDialog() {
                 </p>
               )}
               <p className="config-path">配置文件：{info.configPath}</p>
+              <p className="config-path">会话目录：{info.sessionsPath}</p>
+              <p className="config-path">网页缓存：{info.cachePath}</p>
             </section>
           )}
         </div>

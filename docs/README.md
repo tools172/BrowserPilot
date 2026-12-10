@@ -23,7 +23,7 @@
 | --- | --- |
 | [01-architecture.md](dev/01-architecture.md) | 技术栈、进程模型、目录结构、启动时序、一次对话的完整链路 |
 | [02-ipc-and-data.md](dev/02-ipc-and-data.md) | IPC 通道全表、`window.api` 契约、数据模型、持久化与状态同步 |
-| [03-browser-backend.md](dev/03-browser-backend.md) | `IBrowserBackend` 抽象、webview 挂载时序、事件流、页面自动化与 ref 协议、WebContentsView |
+| [03-browser-backend.md](dev/03-browser-backend.md) | `IBrowserBackend` 抽象、webview 挂载时序、事件流、页面自动化与 ref 协议、WebContentsView、下载 |
 | [04-agent.md](dev/04-agent.md) | 系统提示词、工具注册表、13 个工具、Agent 循环、OpenAI 兼容流式客户端 |
 | [05-renderer.md](dev/05-renderer.md) | 组件树、zustand store、消息渲染、`<webview>` 宿主、样式体系 |
 | [06-debugging.md](dev/06-debugging.md) | CDP 9333 的设计与用法、`scripts/cdp.mjs`、VS Code 调试、常见坑 |

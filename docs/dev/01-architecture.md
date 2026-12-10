@@ -43,7 +43,8 @@ Electron 有三个执行环境，本项目的职责划分非常明确：
 ┌──────────────────────── main (Node) ────────────────────────┐
 │  Application (组合根)                                        │
 │   ├─ SettingsStore      settings.json                        │
-│   ├─ SessionStore       sessions.json                        │
+│   ├─ SessionStore       sessions/<id>.json                   │
+│   ├─ DownloadService    系统"下载"目录 + 下载图标/浮层      │
 │   ├─ BrowserService ──► IBrowserBackend ──► WebviewBackend   │
 │   │                                    └─► WebContentsView   │
 │   ├─ ToolRegistry ◄── BrowserToolkit（13 个工具）             │
@@ -70,8 +71,10 @@ src/
 │   ├── window/MainWindow.ts    # 建窗口、加载 renderer、外链交给系统浏览器
 │   ├── config/
 │   │   ├── SettingsStore.ts    # settings.json 读写
+│   │   ├── profilePaths.ts     # userData 下的目录约定（sessions/、web_cache/）
 │   │   └── cdp.ts              # 9333 调试端口开关
-│   ├── sessions/SessionStore.ts# 会话内存索引 + 400ms 防抖落盘
+│   ├── sessions/SessionStore.ts# 会话内存索引 + 400ms 防抖落盘（一会话一文件）
+│   ├── downloads/DownloadService.ts # 下载跟踪：will-download → 下载图标/浮层
 │   ├── llm/
 │   │   ├── types.ts            # OpenAI wire 类型
 │   │   └── OpenAiCompatibleClient.ts # SSE 流式 + tool_calls 重组 + abort + probe
@@ -143,9 +146,11 @@ await app.whenReady()
 
 const window = mainWindow.create()  // 建窗口 + loadURL(dev server) / loadFile(out/renderer)
 await settings.load()               // userData/settings.json
-await sessions.load()               // userData/sessions.json
+await sessions.load()               // userData/sessions/<id>.json（旧 sessions.json 自动拆分）
 await browser.start(window)         // 创建后端 + 立即开一个首页标签
+downloads.attach(session.fromPartition(BROWSER_PARTITION))  // 监听页面下载
 browser.subscribe(state => send(IPC.browser.state, state))
+downloads.subscribe(items => send(IPC.downloads.changed, items))
 registerIpcHandlers({ ... })        // 之后再注册 IPC，避免渲染进程过早调用
 ```
 
@@ -170,7 +175,7 @@ registerIpcHandlers({ ... })        // 之后再注册 IPC，避免渲染进程�
      `BrowserService.attachGuest()` 把 `webContents` 绑到标签上 → 等加载完成 → 返回标题与 URL。
 6. 工具结果作为 `role:'tool'` 消息写回会话并 emit；循环继续，把结果喂给模型。
 7. 模型不再要工具 → 结束循环 → emit `{type:'done'}` → store 关掉 streaming、刷新会话列表。
-8. `SessionStore` 在 400ms 防抖后落盘 `sessions.json`，并在 `done` 时主动 `flush()`。
+8. `SessionStore` 在 400ms 防抖后落盘 `sessions/<id>.json`（只写变化的会话），并在 `done` 时主动 `flush()`。
 
 ## 8. 核心对象职责表
 
@@ -179,6 +184,7 @@ registerIpcHandlers({ ... })        // 之后再注册 IPC，避免渲染进程�
 | `Application` | 组合根，唯一的"new"聚集地 | `start()` / `shutdown()` |
 | `SettingsStore` | 读写 `settings.json`，内存缓存 | `load/get/save` |
 | `SessionStore` | 会话与消息的唯一真相，防抖落盘 | `appendMessage/ensureTitle/flush` |
+| `DownloadService` | 跟踪页面下载，自动保存并推送给下载图标/浮层 | `attach/cancel/saveAs/openFolder/dismiss/open` |
 | `BrowserService` | 浏览器门面，向 UI/Agent 提供同一套 API | `handleCommand/openTab/snapshot/clickRef…` |
 | `IBrowserBackend` | 后端契约（UI 和 Agent 只认它） | `createTab/navigate/getAutomation` |
 | `BaseBrowserBackend` | 与实现无关的 90% 逻辑 | `wireEvents/syncFromWebContents` |

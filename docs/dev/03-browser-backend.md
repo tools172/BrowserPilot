@@ -241,6 +241,9 @@ protected async createView(tab) {
 }
 ```
 
+> 分区数据落在 `%APPDATA%\BrowserPilot\web_cache\Partitions\agent-browser\`（见 `02-ipc-and-data.md` 第 6 节），
+> 与 `webview` 后端共用同一份登录态与缓存。
+
 定位靠渲染进程上报的矩形（`WebviewHost` 里的 `ResizeObserver`）：
 
 ```ts
@@ -267,7 +270,31 @@ this.register({ kind: 'webcontentsview', label: 'WebContentsView (native)', supp
 - 用户在设置里改后端 → `settings:save` 检测到 `browser.backend` 变化 → `browser.restart()`：
   销毁旧后端（连带关闭所有 guest）→ 用新实现重建 → 只保留一个首页标签。
 
-## 9. 上手改动清单
+## 9. 下载
+
+下载不属于"后端"（视图怎么渲染），而是**浏览器分区**的行为，所以监听点在
+`session.fromPartition('persist:agent-browser')` 上——`webview` 与 `WebContentsView`
+共用它，两种实现天然一致。
+
+```
+页面触发下载
+  └─ session.on('will-download')            main/downloads/DownloadService.ts
+       ├─ item.setSavePath(<下载目录>/文件)   // 自动保存，不弹对话框；重名加 (1)
+       ├─ item.on('updated')                 // 进度/速度，120ms 合并后推 UI
+       └─ item.once('done')                  // completed / cancelled / interrupted
+             └─ downloads:changed ──► 工具栏下载图标（圆环进度 + 点击浮层）
+```
+
+- 保存目录：`app.getPath('downloads')`，`MY_AGENT_DOWNLOAD_DIR` 可覆盖（测试用）。
+- **只有"另存为…"会弹文件对话框**：对已完成的文件用 `dialog.showSaveDialog` 选目标再复制一份；
+  默认路径始终是系统"下载"，避免对话框打断自动化流程。
+- 下载图标在工具栏（`DownloadButton.tsx`）：圆环显示合计进度，多任务时角标显示数量；
+  完成后整圈变绿、6 秒后恢复；点击展开的浮层**覆盖**在页面上（不挤压视口，不会触发后端重排）。
+  失败项留在浮层里，提供"继续"（`canResume` 时）与"移除"。
+- 注意：`WebContentsView` 后端的原生视图在渲染层之上，浮层会被它盖住（与设置弹窗同一个已知限制）；
+  默认的 `webview` 后端没有这个问题。
+
+## 10. 上手改动清单
 
 | 想做的事 | 改哪里 |
 | --- | --- |
