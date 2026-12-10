@@ -241,6 +241,8 @@ $env:ELECTRON_BUILDER_BINARIES_MIRROR="https://npmmirror.com/mirrors/electron-bu
 - `WebContentsView` 后端为实验实现：原生视图覆盖渲染层，窗口缩放瞬间可能有一帧错位。
 - 暂未实现：页面截图（多模态输入）、下载管理、会话导出 / 搜索、自动更新。
 - `sessions.json` / `settings.json` 存于 Electron `userData` 目录（设置面板底部会显示完整路径）。
+  **卸载/重装不会删除它们**；每次保存会额外写一份 `settings.json.bak`，主文件丢失时启动自动还原。
+  需要干净 profile 做实验时用 `MY_AGENT_USER_DATA=<dir>`，不要删真实目录。
 
 ---
 

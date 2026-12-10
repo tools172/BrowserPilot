@@ -14,11 +14,13 @@ export function SettingsDialog() {
   const [probing, setProbing] = useState(false)
   const [probe, setProbe] = useState<LlmProbeResult | null>(null)
   const [saving, setSaving] = useState(false)
+  const [saved, setSaved] = useState(false)
 
   useEffect(() => {
     if (!open || !settings) return
     setDraft(structuredClone(settings))
     setProbe(null)
+    setSaved(false)
   }, [open, settings])
 
   if (!open || !draft) return null
@@ -43,6 +45,9 @@ export function SettingsDialog() {
     setSaving(true)
     try {
       await save(draft)
+      // 先给一个明确的"已保存"反馈再关闭，避免用户以为没生效。
+      setSaved(true)
+      await new Promise((resolve) => setTimeout(resolve, 550))
       setOpen(false)
     } finally {
       setSaving(false)
@@ -176,7 +181,7 @@ export function SettingsDialog() {
             取消
           </button>
           <button type="button" className="primary-button" disabled={saving} onClick={() => void persist()}>
-            {saving ? '保存中…' : '保存'}
+            {saving ? '保存中…' : saved ? '✓ 已保存' : '保存'}
           </button>
         </footer>
       </div>

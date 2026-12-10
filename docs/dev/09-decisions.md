@@ -145,6 +145,10 @@ Electron 自带整个 Chromium。`app.asar` 只有 335KB，剩下都是运行时
 三件事：解压/校验 asar、Chromium 初始化、初始化并加载首页（默认百度）。
 可以设 `settings.browser.homeUrl` 为 `about:blank` 或内网首页来加速。
 
+**Q9.5：为什么我重装后模型配置没了？重装会清空吗？**
+不会。配置在 `userData`，卸载器不删（`deleteAppDataOnUninstall: false`，已实测）；开发态与安装版还是同一个目录。
+真正会清空它的只有两件事：手动删了 `%APPDATA%\my-agent-app`，或用了清理工具。
+现在的兜底：每次保存写一份 `settings.json.bak`，启动时主文件缺失会自动还原；启动日志会打印真实路径。
 **Q10：可以让 Agent 并行操作多个标签页吗？**
 工具调用是串行执行的（`for` 循环 await），但模型可以在一步里请求多个工具调用，
 它们会依次执行。真正的并行需要处理"同一页面被两个动作同时改"的一致性问题，收益不大，暂不做。
