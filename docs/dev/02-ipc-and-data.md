@@ -121,10 +121,31 @@ BrowserState { backend, tabs, activeTabId, statusText }
 | 文件 | 内容 | 写入时机 |
 | --- | --- | --- |
 | `settings.json` | `{ llm: {...}, browser: {...} }` | 用户点"保存"时 |
+| `settings.json.bak` | 同上，上一份的快照 | 每次保存后紧接着复制 |
 | `sessions.json` | `{ sessions: Session[] }` | 任何消息变更后 **400ms 防抖**，以及每轮对话结束时 `flush()` |
 
-> 开发态目录名是 `my-agent-app`（`package.json` 的 `name`），打包后是 `BrowserPilot`（`productName`）。
-> 两者是**两个互不相干的 profile**，别在排查时看错目录。
+> **目录名**：开发态与安装版都用 `my-agent-app`——打包后的 `package.json` 只有 `name`，没有 `productName`，
+> 所以 `app.getName()` 恒为 `my-agent-app`，两边是**同一个 profile**（这一点常被误判成"重装后配置丢了"）。
+> 启动日志会打印真实路径，排查时以它为准：
+>
+> ```
+> [config] userData = C:\Users\<you>\AppData\Roaming\my-agent-app
+> [config] settings = C:\Users\<you>\AppData\Roaming\my-agent-app\settings.json
+> ```
+
+### 6.1 配置丢失与恢复
+
+- **卸载/重装不会删配置**：NSIS 配置为 `deleteAppDataOnUninstall: false`（实测：静默安装 → 静默卸载后
+  `settings.json` 仍在）。
+- **每次保存都会留一份 `.bak`**；启动时若 `settings.json` 不见了而 `.bak` 还在，会用备份自动还原，
+  并在日志里打一条 `[settings] settings.json 缺失，已从 ... 还原`。
+- 想彻底重置：删掉 `settings.json` **和** `settings.json.bak`（以及 `sessions.json`）。
+- 想换一个干净 profile 做实验（自动化、多实例），不要删真实目录，用环境变量：
+
+  ```powershell
+  $env:MY_AGENT_USER_DATA = "$env:TEMP\bp-profile-test"
+  node_modules\electron\dist\electron.exe .
+  ```
 
 ### 6.1 `JsonFileStore`
 

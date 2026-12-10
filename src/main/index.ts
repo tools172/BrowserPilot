@@ -6,10 +6,14 @@ import { ToolRegistry } from './agent/tools/ToolRegistry'
 import { BrowserService } from './browser/BrowserService'
 import { enableCdp } from './config/cdp'
 import { SettingsStore } from './config/SettingsStore'
+import { configureUserData } from './config/userData'
 import { registerIpcHandlers } from './ipc/registerIpcHandlers'
 import { applySecurityPolicies } from './security'
 import { SessionStore } from './sessions/SessionStore'
 import { MainWindow } from './window/MainWindow'
+
+// 必须在任何 Store 构造之前执行：`MY_AGENT_USER_DATA` 可以把整个 profile 指到临时目录。
+const userDataDir = configureUserData()
 
 /**
  * Composition root: builds the object graph once, wires the layers together and
@@ -49,6 +53,9 @@ class Application {
     await this.settings.load()
     await this.sessions.load()
     await this.browser.start(window)
+
+    console.log(`[config] userData = ${userDataDir}`)
+    console.log(`[config] settings = ${this.settings.path}`)
 
     this.browser.subscribe((state) => this.sendToRenderer(IPC.browser.state, state))
 

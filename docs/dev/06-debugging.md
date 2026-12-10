@@ -187,6 +187,18 @@ Remove-Item "$env:APPDATA\BrowserPilot" -Recurse -Force     # 打包后（produc
 打包后 9333 一定连不上，即使显式设了 `CDP_PORT`——发布版是硬关闭的。
 如果误以为"打包版也能 CDP 调试"而去连，会得到 `Connection refused`，别去改端口，改法见 1.1 节的两条路。
 
+### 6.6 测试/自动化不要动真实 profile
+
+所有 `settings.json`、`sessions.json` 都在 `userData` 里。写脚本清目录前先确认路径，
+或直接换 profile：
+
+```powershell
+$env:MY_AGENT_USER_DATA = "$env:TEMP\bp-profile-test"   # 独立的 userData
+node_modules\electron\dist\electron.exe .
+```
+
+`MY_AGENT_USER_DATA` 只影响当前进程，不会改用户真实配置；卸载/重装本身也不会删配置
+（详见 `07-packaging.md` 与 `02-ipc-and-data.md` 6.1）。
 ## 7. 排错决策表
 
 | 现象 | 先看 | 多半是 |
