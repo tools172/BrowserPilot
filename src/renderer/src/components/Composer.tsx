@@ -31,7 +31,7 @@ export function Composer({ streaming, onSend, onAbort }: Props) {
         className="composer-input"
         rows={1}
         value={value}
-        placeholder="让我操作右侧浏览器，例如：打开 bing.com 搜索 Electron 41 的新特性并总结"
+        placeholder="让我操作右侧浏览器，例如：打开 baidu.com 搜索 Electron 41 的新特性并总结"
         onChange={(event) => setValue(event.target.value)}
         onKeyDown={(event) => {
           if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {

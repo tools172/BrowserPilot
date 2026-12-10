@@ -148,7 +148,7 @@ export function SettingsDialog() {
               <span>新标签页地址</span>
               <input
                 value={draft.browser.homeUrl}
-                placeholder="https://www.bing.com"
+                placeholder="https://www.baidu.com"
                 onChange={(event) => patchBrowser({ homeUrl: event.target.value })}
               />
             </label>

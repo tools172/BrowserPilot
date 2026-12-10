@@ -5,7 +5,7 @@ import { Composer } from './Composer'
 import { MessageItem } from './MessageItem'
 
 const SUGGESTIONS = [
-  '打开 bing.com 搜索 Electron 41 的新特性，并总结要点',
+  '打开 baidu.com 搜索 Electron 41 的新特性，并总结要点',
   '打开 example.com，读一下页面正文',
   '新标签页打开 news.ycombinator.com，看看前三条新闻'
 ]

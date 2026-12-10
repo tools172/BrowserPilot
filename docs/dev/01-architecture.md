@@ -3,7 +3,7 @@
 ## 1. 这是什么
 
 一个桌面版"浏览器智能体"：左边是会话，中间是聊天，右边是一个**可以被大模型通过工具操控**的内嵌浏览器。
-用户说"帮我打开 bing 搜一下 X 并总结"，模型就会调用 `browser_open_tab` / `browser_snapshot` / `browser_read` 等工具，
+用户说"帮我打开百度搜一下 X 并总结"，模型就会调用 `browser_open_tab` / `browser_snapshot` / `browser_read` 等工具，
 在右侧浏览器里真的把这件事做完。
 
 关键约束（写代码时要一直记得）：
@@ -51,7 +51,7 @@ Electron 有三个执行环境，本项目的职责划分非常明确：
 └───────────────▲──────────────────────────┬──────────────────┘
                 │ IPC (typed channels)     │ webContents.executeJavaScript
 ┌───────────────┴───────────┐   ┌──────────▼──────────────────┐
-│ renderer (React + zustand)│   │ guest 页面（bing.com 等）    │
+│ renderer (React + zustand)│   │ guest 页面（baidu.com 等）   │
 │ 左侧会话 / 中间对话 / 右侧浏览器 │   │ 被注入 snapshot/click 脚本   │
 └───────────────────────────┘   └─────────────────────────────┘
 ```
