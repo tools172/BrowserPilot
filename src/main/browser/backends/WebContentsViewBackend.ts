@@ -1,4 +1,5 @@
 import { WebContentsView } from 'electron'
+import { BROWSER_PARTITION } from '@shared/defaults'
 import type { Rect } from '@shared/types'
 import type { BrowserBackendContext } from '../IBrowserBackend'
 import { BaseBrowserBackend, type ManagedTab } from '../BaseBrowserBackend'
@@ -41,7 +42,7 @@ export class WebContentsViewBackend extends BaseBrowserBackend {
         contextIsolation: true,
         nodeIntegration: false,
         sandbox: true,
-        partition: 'persist:agent-browser'
+        partition: BROWSER_PARTITION
       }
     })
 

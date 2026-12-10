@@ -25,6 +25,8 @@ export const IPC = {
     getState: 'browser:get-state',
     availableBackends: 'browser:available-backends',
     command: 'browser:command',
+    /** Renderer -> main: clear cache / cookies / all site data of the browser partition. */
+    clearData: 'browser:clear-data',
     /** Renderer -> main: a `<webview>` mounted and exposed its webContents id. */
     attach: 'browser:attach',
     /** Renderer -> main: the panel moved/resized (consumed by native backends). */

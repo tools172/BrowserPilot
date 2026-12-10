@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { BROWSER_PARTITION } from '@shared/defaults'
 import { useAppStore } from '../../store/appStore'
 
 /** Structural type for Electron's `<webview>` element. */
@@ -14,7 +15,7 @@ interface WebviewElement extends HTMLElement {
   goForward(): void
 }
 
-const PARTITION = 'persist:agent-browser'
+const PARTITION = BROWSER_PARTITION
 
 /**
  * Mounts the `<webview>` elements for the current backend.

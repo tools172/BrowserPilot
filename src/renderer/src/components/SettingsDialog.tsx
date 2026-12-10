@@ -1,6 +1,12 @@
 import { useEffect, useState } from 'react'
-import type { AppSettings, LlmProbeResult } from '@shared/types'
+import type { AppSettings, BrowserDataScope, LlmProbeResult } from '@shared/types'
 import { useAppStore } from '../store/appStore'
+
+const CLEAR_LABELS: Record<BrowserDataScope, string> = {
+  cache: '已清空缓存',
+  cookies: '已清空 Cookie',
+  all: '已清空全部站点数据（缓存、Cookie、本地存储）'
+}
 
 export function SettingsDialog() {
   const open = useAppStore((state) => state.settingsOpen)
@@ -15,12 +21,16 @@ export function SettingsDialog() {
   const [probe, setProbe] = useState<LlmProbeResult | null>(null)
   const [saving, setSaving] = useState(false)
   const [saved, setSaved] = useState(false)
+  const [clearing, setClearing] = useState<BrowserDataScope | null>(null)
+  const [clearNotice, setClearNotice] = useState<{ ok: boolean; text: string } | null>(null)
 
   useEffect(() => {
     if (!open || !settings) return
     setDraft(structuredClone(settings))
     setProbe(null)
     setSaved(false)
+    setClearing(null)
+    setClearNotice(null)
   }, [open, settings])
 
   if (!open || !draft) return null
@@ -51,6 +61,23 @@ export function SettingsDialog() {
       setOpen(false)
     } finally {
       setSaving(false)
+    }
+  }
+
+  /** 清理动作立即生效，不等「保存」——它改的是磁盘/会话，不是配置项。 */
+  const clearBrowserData = async (scope: BrowserDataScope): Promise<void> => {
+    setClearing(scope)
+    setClearNotice(null)
+    try {
+      await window.api.browser.clearData(scope)
+      setClearNotice({ ok: true, text: CLEAR_LABELS[scope] })
+    } catch (error) {
+      setClearNotice({
+        ok: false,
+        text: `清理失败：${error instanceof Error ? error.message : String(error)}`
+      })
+    } finally {
+      setClearing(null)
     }
   }
 
@@ -138,7 +165,7 @@ export function SettingsDialog() {
           </section>
 
           <section className="field-group">
-            <h3>内嵌浏览器</h3>
+            <h3>浏览器</h3>
             <label className="field">
               <span>渲染后端</span>
               <select
@@ -158,13 +185,42 @@ export function SettingsDialog() {
             <p className="field-hint">切换后立即重建浏览器面板；两种后端共用同一套 agent 工具。</p>
 
             <label className="field">
-              <span>新标签页地址</span>
+              <span>主页</span>
               <input
                 value={draft.browser.homeUrl}
                 placeholder="https://www.baidu.com"
                 onChange={(event) => patchBrowser({ homeUrl: event.target.value })}
               />
             </label>
+            <p className="field-hint">新建标签页、以及右上角 ＋ 时打开这个地址。</p>
+
+            <h4 className="field-subhead">站点数据</h4>
+            <p className="field-hint">
+              只清理内嵌浏览器的存储分区（<code>persist:agent-browser</code>），不会影响应用本身与左侧会话。
+              已打开的页面需要刷新后才生效；此操作立即执行，不必点「保存」。
+            </p>
+            <div className="button-row">
+              {(['cache', 'cookies', 'all'] as const).map((scope) => (
+                <button
+                  key={scope}
+                  type="button"
+                  className="ghost-button"
+                  disabled={clearing !== null}
+                  onClick={() => void clearBrowserData(scope)}
+                >
+                  {clearing === scope
+                    ? '清理中…'
+                    : scope === 'cache'
+                      ? '清空缓存'
+                      : scope === 'cookies'
+                        ? '清空 Cookie'
+                        : '清空全部站点数据'}
+                </button>
+              ))}
+            </div>
+            {clearNotice && (
+              <p className={`field-hint${clearNotice.ok ? ' is-ok' : ' is-bad'}`}>{clearNotice.text}</p>
+            )}
           </section>
 
           {info && (
