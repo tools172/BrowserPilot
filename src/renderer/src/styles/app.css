@@ -1075,6 +1075,8 @@ select {
 }
 
 .browser-toolbar {
+  position: relative;
+  z-index: 20; /* 让下载浮层盖住下面的页面 */
   display: flex;
   align-items: center;
   gap: 6px;
@@ -1239,6 +1241,396 @@ select {
   color: #5f6a7a;
 }
 
+/* ------------------------------------------------------------- downloads */
+
+/* 工具栏里的下载图标：28px 按钮 + SVG 圆环，圆环本身即进度条。 */
+.download-wrap {
+  position: relative;
+  flex: none;
+}
+
+.download-button {
+  position: relative;
+  overflow: visible;
+}
+
+.download-ring {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  transform: rotate(-90deg);
+  pointer-events: none;
+}
+
+.download-ring-track,
+.download-ring-progress {
+  fill: none;
+  stroke-width: 2;
+}
+
+.download-ring-track {
+  stroke: #2b3442;
+}
+
+.download-ring-progress {
+  stroke: var(--accent);
+  stroke-linecap: round;
+  stroke-dasharray: 62.832; /* 2πr, r = 10 */
+  transition: stroke-dashoffset 160ms linear, stroke 200ms ease;
+}
+
+/* 大小未知时让一段弧绕圈，而不是假装有百分比。 */
+.download-ring-progress.is-indeterminate {
+  stroke-dasharray: 18 44.832;
+  animation: download-ring-chase 1.2s linear infinite;
+}
+
+@keyframes download-ring-chase {
+  to {
+    stroke-dashoffset: -62.832;
+  }
+}
+
+.download-glyph {
+  position: relative;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1;
+}
+
+.download-wrap[data-state='active'] .download-glyph {
+  color: var(--accent);
+}
+
+.download-wrap[data-state='completed'] .download-ring-progress {
+  stroke: var(--ok);
+}
+
+.download-wrap[data-state='completed'] .download-glyph {
+  color: var(--ok);
+}
+
+.download-wrap[data-state='failed'] .download-ring-progress {
+  stroke: var(--bad);
+}
+
+.download-wrap[data-state='failed'] .download-glyph {
+  color: var(--bad);
+}
+
+.download-badge {
+  position: absolute;
+  top: -3px;
+  right: -3px;
+  min-width: 13px;
+  height: 13px;
+  padding: 0 3px;
+  border-radius: 999px;
+  background: var(--accent-strong);
+  color: #fff;
+  font-size: 9px;
+  font-weight: 700;
+  line-height: 13px;
+  text-align: center;
+}
+
+/* 悬浮摘要：只显示当前/最近一个任务，不占布局。 */
+.download-tooltip {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  width: max-content;
+  max-width: 300px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--panel-strong);
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.4);
+  font-size: 11px;
+  opacity: 0;
+  visibility: hidden;
+  transform: translateY(-2px);
+  transition: opacity 120ms ease, transform 120ms ease;
+  pointer-events: none;
+  z-index: 32;
+}
+
+.download-wrap:hover .download-tooltip,
+.download-wrap:focus-within .download-tooltip {
+  opacity: 1;
+  visibility: visible;
+  transform: translateY(0);
+}
+
+.download-wrap.is-open .download-tooltip {
+  display: none;
+}
+
+.download-tooltip-name {
+  max-width: 280px;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  color: var(--text);
+  font-size: 12px;
+}
+
+.download-tooltip-meta {
+  color: var(--text-dim);
+  font-variant-numeric: tabular-nums;
+}
+
+.download-tooltip-more,
+.download-tooltip-hint {
+  color: var(--muted);
+  font-size: 10.5px;
+}
+
+/* 点击展开的浮层：覆盖在页面之上，不再挤压网页区域。 */
+.download-panel {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  width: 340px;
+  max-height: 380px;
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--panel);
+  box-shadow: var(--shadow);
+  overflow: hidden;
+  z-index: 33;
+}
+
+.download-panel-head {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  padding: 9px 12px;
+  border-bottom: 1px solid var(--border-soft);
+}
+
+.download-panel-title {
+  color: var(--text);
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
+.download-panel-sub {
+  flex: 1;
+  color: var(--muted);
+  font-size: 10.5px;
+}
+
+.download-panel-close {
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-size: 12px;
+  padding: 0 2px;
+  cursor: pointer;
+}
+
+.download-panel-close:hover {
+  color: var(--text);
+}
+
+.download-panel-list {
+  overflow-y: auto;
+  max-height: 300px;
+}
+
+.download-panel-empty {
+  padding: 26px 12px;
+  color: var(--muted);
+  font-size: 12px;
+  text-align: center;
+}
+
+.download-item {
+  display: flex;
+  gap: 8px;
+  padding: 9px 12px;
+  border-bottom: 1px solid var(--border-soft);
+}
+
+.download-item:last-child {
+  border-bottom: 0;
+}
+
+.download-item-icon {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  margin-top: 1px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: rgba(110, 168, 254, 0.14);
+  color: var(--accent);
+  font-size: 10px;
+  font-weight: 700;
+}
+
+.download-item[data-state='completed'] .download-item-icon {
+  background: rgba(61, 220, 132, 0.16);
+  color: var(--ok);
+}
+
+.download-item[data-state='interrupted'] .download-item-icon {
+  background: rgba(255, 107, 107, 0.16);
+  color: var(--bad);
+}
+
+.download-item[data-state='cancelled'] .download-item-icon {
+  background: rgba(123, 134, 152, 0.16);
+  color: var(--muted);
+}
+
+.download-item-body {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.download-item-head {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.download-item-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  color: var(--text);
+  font-size: 12px;
+}
+
+.download-item-state {
+  flex: none;
+  color: var(--muted);
+  font-size: 10.5px;
+  font-variant-numeric: tabular-nums;
+}
+
+.download-item[data-state='completed'] .download-item-state {
+  color: var(--ok);
+}
+
+.download-item[data-state='interrupted'] .download-item-state {
+  color: var(--bad);
+}
+
+.download-item-track {
+  height: 3px;
+  border-radius: 999px;
+  background: #202833;
+  overflow: hidden;
+}
+
+.download-item-fill {
+  height: 100%;
+  border-radius: inherit;
+  background: var(--accent);
+  transition: width 140ms linear;
+}
+
+.download-item[data-state='completed'] .download-item-fill {
+  background: var(--ok);
+}
+
+.download-item[data-state='interrupted'] .download-item-fill {
+  background: var(--bad);
+}
+
+.download-item-fill.is-indeterminate {
+  width: 38%;
+  animation: download-item-slide 1.2s ease-in-out infinite;
+}
+
+@keyframes download-item-slide {
+  from {
+    transform: translateX(-110%);
+  }
+  to {
+    transform: translateX(290%);
+  }
+}
+
+.download-item-meta {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  color: #5f6a7a;
+  font-size: 10.5px;
+  font-variant-numeric: tabular-nums;
+}
+
+.download-item-actions {
+  display: flex;
+  gap: 4px;
+  margin-top: 1px;
+}
+
+.download-item-actions button {
+  border: 0;
+  background: transparent;
+  color: var(--text-dim);
+  font: inherit;
+  font-size: 10.5px;
+  padding: 2px 6px;
+  border-radius: 5px;
+  cursor: pointer;
+}
+
+.download-item-actions button:hover {
+  background: var(--panel-strong);
+  color: var(--text);
+}
+
+.download-item-actions button.is-danger:hover {
+  color: var(--bad);
+}
+
+.download-panel-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 12px;
+  border-top: 1px solid var(--border-soft);
+  background: var(--panel-soft);
+}
+
+.download-panel-link {
+  border: 0;
+  background: transparent;
+  color: var(--accent);
+  font: inherit;
+  font-size: 11px;
+  padding: 0;
+  cursor: pointer;
+}
+
+.download-panel-link:hover {
+  text-decoration: underline;
+}
+
+.download-panel-hint {
+  color: var(--muted);
+  font-size: 10px;
+}
 /* ----------------------------------------------------------------- dialog */
 
 .overlay {

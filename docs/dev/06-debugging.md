@@ -195,8 +195,8 @@ Remove-Item "$env:APPDATA\BrowserPilot" -Recurse -Force
 
 ### 6.6 测试/自动化不要动真实 profile
 
-所有 `settings.json`、`sessions.json` 都在 `userData` 里。写脚本清目录前先确认路径，
-或直接换 profile：
+所有数据都在 `userData` 里：`settings.json` 在根上，会话在 `sessions\`（一会话一文件），网页缓存/Cookie 在 `web_cache\`。
+写脚本清目录前先确认路径，或直接换 profile：
 
 ```powershell
 $env:MY_AGENT_USER_DATA = "$env:TEMP\bp-profile-test"   # 独立的 userData

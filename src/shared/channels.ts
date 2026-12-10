@@ -32,5 +32,17 @@ export const IPC = {
     /** Renderer -> main: the panel moved/resized (consumed by native backends). */
     bounds: 'browser:bounds',
     state: 'browser:state'
+  },
+  downloads: {
+    list: 'downloads:list',
+    cancel: 'downloads:cancel',
+    resume: 'downloads:resume',
+    open: 'downloads:open',
+    showInFolder: 'downloads:show-in-folder',
+    saveAs: 'downloads:save-as',
+    openFolder: 'downloads:open-folder',
+    dismiss: 'downloads:dismiss',
+    /** Main -> renderer: full download list after any change. */
+    changed: 'downloads:changed'
   }
 } as const

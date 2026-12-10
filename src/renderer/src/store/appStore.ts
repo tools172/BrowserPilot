@@ -8,6 +8,7 @@ import type {
   BrowserState,
   ChatMessage,
   ChatStreamEvent,
+  DownloadInfo,
   SessionSummary
 } from '@shared/types'
 
@@ -34,6 +35,8 @@ interface AppStore {
   error: string | null
 
   browser: BrowserState
+  /** Files the embedded browser is downloading / has downloaded. */
+  downloads: DownloadInfo[]
   settingsOpen: boolean
 
   /** 左侧会话栏是否折叠成窄条。 */
@@ -62,6 +65,13 @@ interface AppStore {
   saveSettings(next: AppSettings): Promise<void>
 
   browserCommand(command: BrowserCommand): void
+  cancelDownload(id: string): void
+  resumeDownload(id: string): void
+  dismissDownload(id: string): void
+  openDownload(id: string): Promise<void>
+  revealDownload(id: string): void
+  saveAsDownload(id: string): Promise<void>
+  openDownloadsFolder(): void
   handleChatEvent(event: ChatStreamEvent): void
 }
 
@@ -80,6 +90,7 @@ export const useAppStore = create<AppStore>()((set, get) => ({
   error: null,
 
   browser: EMPTY_BROWSER,
+  downloads: [],
   settingsOpen: false,
 
   sidebarCollapsed: false,
@@ -89,18 +100,20 @@ export const useAppStore = create<AppStore>()((set, get) => ({
   async init() {
     if (get().ready) return
 
-    const [settings, sessions, browser, backends, info] = await Promise.all([
+    const [settings, sessions, browser, backends, info, downloads] = await Promise.all([
       window.api.settings.get(),
       window.api.sessions.list(),
       window.api.browser.getState(),
       window.api.browser.availableBackends(),
-      window.api.app.info()
+      window.api.app.info(),
+      window.api.downloads.list()
     ])
 
     window.api.chat.onEvent((event) => get().handleChatEvent(event))
     window.api.browser.onState((state) => set({ browser: state }))
+    window.api.downloads.onChanged((items) => set({ downloads: items }))
 
-    set({ settings, sessions, browser, backends, info, ready: true })
+    set({ settings, sessions, browser, downloads, backends, info, ready: true })
 
     if (sessions.length > 0) await get().openSession(sessions[0].id)
     else await get().newSession()
@@ -190,6 +203,48 @@ export const useAppStore = create<AppStore>()((set, get) => ({
 
   browserCommand(command) {
     window.api.browser.command(command).catch((error: unknown) => {
+      set({ error: error instanceof Error ? error.message : String(error) })
+    })
+  },
+
+  cancelDownload(id) {
+    window.api.downloads.cancel(id).catch(() => undefined)
+  },
+
+  resumeDownload(id) {
+    window.api.downloads.resume(id).catch((error: unknown) => {
+      set({ error: error instanceof Error ? error.message : String(error) })
+    })
+  },
+
+  dismissDownload(id) {
+    window.api.downloads.dismiss(id).catch(() => undefined)
+  },
+
+  async openDownload(id) {
+    try {
+      await window.api.downloads.open(id)
+    } catch (error) {
+      set({ error: error instanceof Error ? error.message : String(error) })
+    }
+  },
+
+  revealDownload(id) {
+    window.api.downloads.showInFolder(id).catch((error: unknown) => {
+      set({ error: error instanceof Error ? error.message : String(error) })
+    })
+  },
+
+  async saveAsDownload(id) {
+    try {
+      await window.api.downloads.saveAs(id)
+    } catch (error) {
+      set({ error: error instanceof Error ? error.message : String(error) })
+    }
+  },
+
+  openDownloadsFolder() {
+    window.api.downloads.openFolder().catch((error: unknown) => {
       set({ error: error instanceof Error ? error.message : String(error) })
     })
   },

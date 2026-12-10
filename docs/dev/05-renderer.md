@@ -16,7 +16,7 @@ App
 │   └─ Composer         输入框（Enter 发送 / Shift+Enter 换行 / 流式中变停止）
 ├─ BrowserPanel         浏览器区
 │   ├─ TabStrip         标签条（新建/切换/关闭）
-│   ├─ BrowserToolbar   前进/后退/刷新/停止 + 地址栏
+│   ├─ BrowserToolbar   前进/后退/刷新/停止 + 地址栏 + 下载图标（DownloadButton）
 │   ├─ WebviewHost      按后端渲染 <webview> 或原生占位 + 上报 bounds
 │   └─ StatusBar        悬停链接 / 加载状态 / 后端标识
 └─ SettingsDialog       模型与浏览器设置（overlay 弹窗；点遮罩不关闭，只有 ✕/保存/取消）
@@ -24,6 +24,11 @@ App
 
 原则：**没有 "container component"**。组件直接 `useAppStore(selector)` 取需要的那一小片状态，
 避免层层传 props。
+
+下载 UI 也遵守这个原则，且刻意不做常驻下载栏：`DownloadButton` 只占工具栏一个 28px 图标位，
+圆环用 SVG 画合计进度，点开才渲染浮层列表（覆盖页面、不触发布局变化）。
+列表里"取消"的条目由行内 `useEffect` 3 秒后自动 `dismiss`；完成项保留为本次会话的历史，
+圆环闪绿 6 秒后恢复中性色。主进程始终是唯一真相。
 
 ### 1.0 三栏布局必须显式约束行高（踩过的坑）
 

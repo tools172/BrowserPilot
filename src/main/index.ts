@@ -1,5 +1,6 @@
-import { app, BrowserWindow } from 'electron'
+import { app, BrowserWindow, session } from 'electron'
 import { IPC } from '@shared/channels'
+import { BROWSER_PARTITION } from '@shared/defaults'
 import { AgentRunner } from './agent/AgentRunner'
 import { BrowserToolkit } from './agent/tools/BrowserToolkit'
 import { ToolRegistry } from './agent/tools/ToolRegistry'
@@ -7,6 +8,7 @@ import { BrowserService } from './browser/BrowserService'
 import { enableCdp } from './config/cdp'
 import { SettingsStore } from './config/SettingsStore'
 import { configureUserData } from './config/userData'
+import { DownloadService } from './downloads/DownloadService'
 import { registerIpcHandlers } from './ipc/registerIpcHandlers'
 import { resolveTransportKind } from './llm/httpTransport'
 import { applySecurityPolicies } from './security'
@@ -23,7 +25,8 @@ const userData = configureUserData()
 class Application {
   private readonly mainWindow = new MainWindow()
   private readonly settings = new SettingsStore()
-  private readonly sessions = new SessionStore()
+  private readonly sessions = new SessionStore(userData.dir)
+  private readonly downloads = new DownloadService()
   private readonly browser = new BrowserService(this.settings)
   private readonly tools = new ToolRegistry()
   private readonly runner: AgentRunner
@@ -50,6 +53,8 @@ class Application {
 
     await app.whenReady()
     const window = this.mainWindow.create()
+    // 下载事件挂在浏览器分区上：webview 与 WebContentsView 共用同一个 session。
+    this.downloads.attach(session.fromPartition(BROWSER_PARTITION))
 
     await this.settings.load()
     await this.sessions.load()
@@ -57,17 +62,21 @@ class Application {
 
     console.log(`[config] userData = ${userData.dir}`)
     console.log(`[config] settings = ${this.settings.path}`)
+    console.log(`[config] sessions = ${this.sessions.directory}`)
+    console.log(`[config] web cache = ${userData.webCacheDir}`)
     if (userData.migrated.length > 0) {
       console.log(`[config] 已从旧 profile 迁移：${userData.migrated.join(', ')}`)
     }
     console.log(`[llm] transport = ${resolveTransportKind()} (LLM_TRANSPORT 可切换)`)
 
     this.browser.subscribe((state) => this.sendToRenderer(IPC.browser.state, state))
+    this.downloads.subscribe((items) => this.sendToRenderer(IPC.downloads.changed, items))
 
     registerIpcHandlers({
       settings: this.settings,
       sessions: this.sessions,
       browser: this.browser,
+      downloads: this.downloads,
       runner: this.runner,
       cdpPort: this.cdpPort,
       getWindow: () => this.mainWindow.current

@@ -36,6 +36,16 @@ export function truncateText(text: string, max: number): string {
   return text.length > max ? `${text.slice(0, max - 1)}…` : text
 }
 
+/** Human-readable byte size (`1.4 MB`), used by the download bar. */
+export function formatBytes(bytes: number): string {
+  if (!Number.isFinite(bytes) || bytes <= 0) return '0 B'
+  const units = ['B', 'KB', 'MB', 'GB', 'TB']
+  const exponent = Math.min(Math.floor(Math.log(bytes) / Math.log(1024)), units.length - 1)
+  const value = bytes / 1024 ** exponent
+  const digits = exponent === 0 || value >= 100 ? 0 : 1
+  return `${value.toFixed(digits)} ${units[exponent]}`
+}
+
 /** Splits plain text into text/link segments so urls become clickable. */
 export function splitLinks(text: string): Array<{ type: 'text' | 'link'; value: string }> {
   const parts: Array<{ type: 'text' | 'link'; value: string }> = []

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import type { BrowserCommand, BrowserTabInfo } from '@shared/types'
+import { DownloadButton } from './DownloadButton'
 
 interface Props {
   activeTab: BrowserTabInfo | null
@@ -87,6 +88,8 @@ export function BrowserToolbar({
       <button type="button" className="toolbar-go" onClick={go}>
         访问
       </button>
+
+      <DownloadButton />
 
       <span className="toolbar-divider" />
 

@@ -51,6 +51,29 @@ export type BrowserCommand =
 /** Which slice of the embedded browser's site data a maintenance action clears. */
 export type BrowserDataScope = 'cache' | 'cookies' | 'all'
 
+/** Lifecycle of a file download started from the embedded browser. */
+export type DownloadState = 'progressing' | 'completed' | 'cancelled' | 'interrupted'
+
+export interface DownloadInfo {
+  id: string
+  /** File name suggested by the server / page. */
+  filename: string
+  /** Absolute path the download is written to (the app saves under Downloads). */
+  savePath: string
+  url: string
+  state: DownloadState
+  receivedBytes: number
+  /** 0 when the server did not report a size (progress is indeterminate). */
+  totalBytes: number
+  /** Current speed in bytes per second; 0 unless progressing. */
+  bytesPerSecond: number
+  startedAt: number
+  /** Whether an interrupted download can be resumed (`item.canResume()`). */
+  canResume: boolean
+  /** Human-readable reason for 'interrupted'. */
+  error?: string
+}
+
 /** Rect in CSS pixels, relative to the browser panel viewport. */
 export interface Rect {
   x: number
@@ -158,7 +181,12 @@ export interface AppInfo {
   version: string
   electron: string
   platform: string
+  /** Path of `settings.json` (the config file). */
   configPath: string
+  /** Directory holding one JSON file per chat session (`sessions/`). */
+  sessionsPath: string
+  /** Directory holding Chromium's web cache / cookies / local storage (`web_cache/`). */
+  cachePath: string
   /** Chrome DevTools Protocol port, or null when the endpoint is disabled. */
   cdpPort: number | null
 }
@@ -206,5 +234,22 @@ export interface RendererApi {
     /** Reports the browser panel viewport (used by native backends). */
     reportBounds(rect: Rect): void
     onState(listener: (state: BrowserState) => void): () => void
+  }
+  downloads: {
+    list(): Promise<DownloadInfo[]>
+    cancel(id: string): Promise<void>
+    /** Resumes an interrupted download when the server supports ranges. */
+    resume(id: string): Promise<void>
+    /** Opens the finished file with the system default application. */
+    open(id: string): Promise<void>
+    /** Reveals the finished file in the system file manager. */
+    showInFolder(id: string): Promise<void>
+    /** Asks for a target path and copies the finished file there. */
+    saveAs(id: string): Promise<void>
+    /** Opens the system "Downloads" folder. */
+    openFolder(): Promise<void>
+    /** Removes a finished item from the download list. */
+    dismiss(id: string): Promise<void>
+    onChanged(listener: (items: DownloadInfo[]) => void): () => void
   }
 }
