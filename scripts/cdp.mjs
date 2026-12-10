@@ -10,17 +10,18 @@
  * 目标是 CDP 的 /json/list 里的一条记录：主窗口渲染进程是 type=page，
  * 每个 <webview> 标签页也会作为独立 target 出现（url 指向其页面）。
  */
-import { mkdir, writeFile } from 'node:fs/promises'
+import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { dirname, resolve } from 'node:path'
 
 const USAGE = `用法:
   node scripts/cdp.mjs list [--port 9333]
-  node scripts/cdp.mjs eval "<表达式>" [--type page|webview] [--url <匹配串>] [--target <序号>]
+  node scripts/cdp.mjs eval "<表达式>" [--file <脚本.js>] [--type page|webview] [--url <匹配串>]
   node scripts/cdp.mjs shot <输出文件.png> [--type page|webview] [--url <匹配串>] [--target <序号>]
 
 选项:
   --port <n>       CDP 端口（默认 9333 / 环境变量 CDP_PORT）
   --type <t>       按 target 类型选：page = 应用 UI，webview = 右侧浏览器标签页
+  --file <p>       从文件读取表达式（复杂多行脚本用这个，避免命令行转义）
   --url <s>        按 url/title 子串选择目标
   --target <n>     按 /json/list 下标选择目标
 
@@ -42,9 +43,10 @@ const port = Number(readOption('port', process.env.CDP_PORT ?? 9333))
 const filterUrl = readOption('url')
 const filterType = readOption('type')
 const filterIndex = readOption('target')
+const scriptFile = readOption('file')
 const skipNext = new Set()
 for (let i = 0; i < argv.length; i += 1) {
-  if (['--port', '--url', '--type', '--target'].includes(argv[i])) skipNext.add(i + 1)
+  if (['--port', '--url', '--type', '--target', '--file'].includes(argv[i])) skipNext.add(i + 1)
 }
 const positional = argv.filter((arg, index) => index > 0 && !arg.startsWith('--') && !skipNext.has(index))
 
@@ -144,8 +146,8 @@ async function main() {
   }
 
   if (command === 'eval') {
-    const expression = positional[0]
-    if (!expression) throw new Error('缺少表达式参数')
+    const expression = scriptFile ? await readFile(scriptFile, 'utf8') : positional[0]
+    if (!expression) throw new Error('缺少表达式参数（或 --file）')
     const target = pickTarget(await listTargets())
     const { call, close } = await connect(target)
     try {

@@ -76,6 +76,7 @@ pnpm cdp eval "1+1" --port 9334                # 指定端口
 | 选项 | 说明 |
 | --- | --- |
 | `--type <page\|webview>` | 按类型选：`page` = 应用 UI，`webview` = 右侧浏览器标签页 |
+| `--file <路径>` | 从文件读表达式（多行脚本/复杂断言用），例：`pnpm cdp eval --file .\\tmp\\check.js` |
 | `--url <子串>` | 按 `url`/`title` 匹配目标（最常用：`--url example` 选某个标签页） |
 | `--target <序号>` | 按 `/json/list` 的下标选（下标会变，脚本里建议用 `--url`） |
 | `--port <n>` | 指定端口，默认 `9333` 或环境变量 `CDP_PORT` |
