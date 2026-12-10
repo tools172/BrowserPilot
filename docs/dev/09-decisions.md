@@ -137,7 +137,7 @@ Electron 自带整个 Chromium。`app.asar` 只有 335KB，剩下都是运行时
 想更小只能换内核（Tauri），但会失去本项目最核心的"可编程内嵌浏览器"。
 
 **Q9：首次启动为什么慢？**
-三件事：解压/校验 asar、Chromium 初始化、初始化并加载首页（默认 bing）。
+三件事：解压/校验 asar、Chromium 初始化、初始化并加载首页（默认百度）。
 可以设 `settings.browser.homeUrl` 为 `about:blank` 或内网首页来加速。
 
 **Q10：可以让 Agent 并行操作多个标签页吗？**

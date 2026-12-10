@@ -20,7 +20,7 @@
     "typecheck:node": "tsc --noEmit -p tsconfig.node.json --composite false",
     "typecheck:web": "tsc --noEmit -p tsconfig.web.json --composite false",
     "build": "pnpm typecheck && electron-vite build",
-    "pack": "pnpm build && electron-builder --dir",
+    "package": "pnpm build && electron-builder --dir",
     "dist": "pnpm build && electron-builder",
     "dist:win": "pnpm build && electron-builder --win",
     "cdp": "node scripts/cdp.mjs"

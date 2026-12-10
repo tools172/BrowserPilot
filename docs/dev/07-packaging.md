@@ -4,7 +4,7 @@
 
 ```bash
 pnpm build      # 类型检查 + 三份产物到 out/
-pnpm pack       # build + 生成免安装目录 release/win-unpacked/
+pnpm package    # build + 生成免安装目录 release/win-unpacked/
 pnpm dist       # build + 生成安装包（当前平台）
 pnpm dist:win   # 指定只出 Windows 包
 ```

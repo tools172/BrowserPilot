@@ -45,7 +45,7 @@ export function enableCdp(options = {}): number | null {
 
 ```json
 [
-  { "type": "webview", "title": "搜索 - Microsoft 必应", "url": "https://cn.bing.com/" },
+  { "type": "webview", "title": "百度一下，你就知道", "url": "https://www.baidu.com/" },
   { "type": "page",    "title": "MyAgentApp",
     "url": "file:///.../out/renderer/index.html" }
 ]
@@ -65,7 +65,7 @@ export function enableCdp(options = {}): number | null {
 ```bash
 pnpm cdp list                                  # 列出所有 target
 pnpm cdp eval "document.title"                 # 在 UI 里求值
-pnpm cdp eval "location.href" --url bing       # 按 url/title 子串选中 webview
+pnpm cdp eval "location.href" --url baidu      # 按 url/title 子串选中 webview
 pnpm cdp eval "document.querySelectorAll('.tab').length" --type page
 pnpm cdp shot ./tmp/ui.png                     # 截图（自动建目录）
 pnpm cdp eval "1+1" --port 9334                # 指定端口

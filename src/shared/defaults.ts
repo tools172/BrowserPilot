@@ -1,6 +1,6 @@
 import type { AppSettings } from './types'
 
-export const DEFAULT_HOME_URL = 'https://www.bing.com'
+export const DEFAULT_HOME_URL = 'https://www.baidu.com'
 
 export const DEFAULT_SETTINGS: AppSettings = {
   llm: {

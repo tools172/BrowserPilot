@@ -57,7 +57,7 @@ pnpm dev
 | `pnpm typecheck` | 仅类型检查（main/preload + renderer） |
 | `pnpm build` | 类型检查 + 产出 `out/` 生产包 |
 | `pnpm start` | 预览已构建产物 |
-| `pnpm pack` | 打包成免安装目录 `release/win-unpacked/` |
+| `pnpm package` | 打包成免安装目录 `release/win-unpacked/` |
 | `pnpm dist` | 打包成安装包（当前平台，Windows 为 NSIS） |
 
 > **Windows 提示**：若在某些 IDE 终端里启动报 `Cannot read properties of undefined (reading 'requestSingleInstanceLock')`，
@@ -180,7 +180,7 @@ renderer (React)          preload (contextBridge)         main (Electron)
 pnpm dev                       # 终端 A：启动应用
 pnpm cdp list                  # 终端 B：列出所有 target（page = UI，webview = 标签页）
 pnpm cdp eval "document.title"                      # 在 UI 里求值
-pnpm cdp eval "location.href" --url bing            # 在 bing 那个标签页里求值
+pnpm cdp eval "location.href" --url baidu           # 在百度那个标签页里求值
 pnpm cdp shot ./tmp/ui.png                          # 截图
 ```
 
@@ -203,7 +203,7 @@ pnpm cdp shot ./tmp/ui.png                          # 截图
 ## 8. 打包
 
 ```bash
-pnpm pack       # 免安装目录
+pnpm package    # 免安装目录
 pnpm dist       # 安装包（Windows: NSIS）
 ```
 
