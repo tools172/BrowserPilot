@@ -11,7 +11,7 @@ import { configureUserData } from './config/userData'
 import { DownloadService } from './downloads/DownloadService'
 import { registerIpcHandlers } from './ipc/registerIpcHandlers'
 import { resolveTransportKind } from './llm/httpTransport'
-import { applySecurityPolicies } from './security'
+import { applySecurityPolicies, hardenBrowserSession } from './security'
 import { SessionStore } from './sessions/SessionStore'
 import { MainWindow } from './window/MainWindow'
 
@@ -53,8 +53,11 @@ class Application {
 
     await app.whenReady()
     const window = this.mainWindow.create()
+    const browserSession = session.fromPartition(BROWSER_PARTITION)
+    // Deny camera/mic/geolocation/notifications… before any page can ask.
+    hardenBrowserSession(browserSession)
     // 下载事件挂在浏览器分区上：webview 与 WebContentsView 共用同一个 session。
-    this.downloads.attach(session.fromPartition(BROWSER_PARTITION))
+    this.downloads.attach(browserSession)
 
     await this.settings.load()
     await this.sessions.load()
