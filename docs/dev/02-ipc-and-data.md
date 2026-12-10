@@ -33,6 +33,8 @@
 | `browser:get-state` | — | `BrowserState` | 渲染进程初始化时拉一次 |
 | `browser:available-backends` | — | `BackendOption[]` | 设置面板的下拉项 |
 | `browser:command` | `BrowserCommand` | `void` | 地址栏/标签栏/前进后退等 UI 动作 |
+| `browser:choose-file` | `tabId?` | `ChooseFileResult` | 为等待中的文件选择框弹应用自己的对话框并附加 |
+| `browser:cancel-file-chooser` | `tabId?` | `void` | 取消等待中的文件选择框 |
 | `downloads:list` | — | `DownloadInfo[]` | 当前下载列表（初始化时拉一次） |
 | `downloads:cancel` | `id` | `void` | 取消进行中的下载 |
 | `downloads:resume` | `id` | `void` | 断点续传（仅 `canResume` 的中断项） |
@@ -96,6 +98,7 @@ window.api.chat.onEvent(cb)        // 返回取消订阅函数
 window.api.browser.onState(cb)
 window.api.browser.command({ type: 'reload' })
 window.api.browser.attach(tabId, guestId)   // 由 WebviewHost 内部调用
+window.api.browser.chooseFile(tabId)       // 文件选择框横幅的"选择文件…"
 ```
 
 约定：
@@ -111,7 +114,8 @@ window.api.browser.attach(tabId, guestId)   // 由 WebviewHost 内部调用
 Session      { id, title, createdAt, updatedAt, messages: ChatMessage[] }
 ChatMessage  { id, role, content, toolCalls?, toolCallId?, toolName?, createdAt, error? }
 BrowserTabInfo { id, url, title, faviconUrl, loading, canGoBack, canGoForward, ready, error }
-BrowserState { backend, tabs, activeTabId, statusText }
+BrowserState { backend, tabs, activeTabId, statusText, fileChooser }
+FileChooserInfo { tabId, accept, multiple, fillable, openedAt }
 ```
 
 几个容易忽略的约定：
@@ -121,6 +125,7 @@ BrowserState { backend, tabs, activeTabId, statusText }
 | `ChatMessage.role === 'tool'` | 不单独渲染成气泡，而是按 `toolCallId` 配对到 assistant 的 tool_calls 卡片上 |
 | `ChatMessage.error` | 用于标记"这条是失败/中止提示"，`buildMessages()` 会跳过空的失败消息，避免污染上下文 |
 | `BrowserTabInfo.ready` | `webContents` 已绑定才算 true；webview 后端在 `dom-ready` 之后才为 true |
+| `BrowserState.fileChooser` | 当前前台标签是否有一个被拦截、等待文件的 chooser；`fillable=false` 表示页面用了 File System Access API，应用无法代填 |
 | `BrowserState.statusText` | 鼠标悬停链接时的 URL（来自 `update-target-url`），显示在浏览器状态栏 |
 
 ## 6. 持久化
@@ -141,7 +146,7 @@ BrowserState { backend, tabs, activeTabId, statusText }
 
 | 路径 | 内容 | 写入时机 |
 | --- | --- | --- |
-| `settings.json` | `{ llm: {...}, browser: {...} }` | 用户点"保存"时 |
+| `settings.json` | `{ llm: {...}, browser: {...}, agent: {...} }` | 用户点"保存"时 |
 | `settings.json.bak` | 同上，上一份的快照 | 每次保存后紧接着复制 |
 | `sessions\<id>.json` | 单个 `Session`（含全部消息） | 任何消息变更后 **400ms 防抖**（只写变化的会话），以及每轮对话结束 / 退出时 `flush()` |
 | `web_cache\` | HTTP 缓存、Cookie、localStorage 等 | 由 Chromium 自己管理；设置面板的"清空缓存/Cookie"走 `session.clearCache()` 等 API |

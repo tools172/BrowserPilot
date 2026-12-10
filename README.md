@@ -32,12 +32,14 @@
 
 **智能体**
 - 专业系统提示词：限定角色、能力边界、工作循环、安全边界与回答风格。
-- 14 个浏览器工具，全部只作用于右侧浏览器；主窗口界面、文件系统、shell 一律不可达。
-- **完整任务可以中断再继续**：遇到登录、验证码、扫码、系统文件选择框等无法代做的步骤，会明确告诉用户"卡在哪 + 请做什么"，然后结束本轮；
+- 21 个浏览器工具，全部只作用于右侧浏览器；主窗口界面、文件系统、shell 一律不可达。
+- **完整任务可以中断再继续**：遇到登录、验证码、扫码等无法代做的步骤，会明确告诉用户"卡在哪 + 请做什么"，然后结束本轮；
   用户完成并回复后，agent 会重新观察页面并从断点继续，不会从头重做。
 - **文件上传**：用户给出本地图片/文档路径时，agent 用 `browser_upload` 把文件附加到页面的文件输入框（隐藏的也能处理）；
-  如果页面用自定义上传器或上传失败，会请用户手动选择文件，确认后继续提交。
-- 工具调用 → 结果回灌 → 继续推理，单轮最多 24 步，可随时中止。
+  如果上传按钮是"点击时才创建 input + 弹系统文件框"，应用会**拦截原生对话框**，把 `FILE CHOOSER OPENED` 告诉 agent；
+  agent 有路径就直接填入，没有路径就用 `browser_file_choose` 让用户在应用自己的文件对话框里选。
+  用户选完后文件自动附加，agent 收到事件自动续跑，不需要用户再打一句"已上传"。
+- 工具调用 → 结果回灌 → 继续推理；单轮按 token / 时长预算推进（设置面板可调），可随时中止。
 
 **开发体验**
 - 内置 **CDP 调试端口 9333（仅开发态）**，可用 `pnpm cdp` 直接检查/驱动 App 与其中的网页。
@@ -88,7 +90,7 @@ src/
 │   ├── sessions/SessionStore.ts # 会话：一会话一文件（sessions/<id>.json）
 │   ├── downloads/DownloadService.ts # 下载跟踪：will-download → 下载图标/浮层
 │   ├── browser/               # IBrowserBackend / Base / Factory / Service / 页面自动化 / backends
-│   ├── agent/                 # 系统提示词、AgentRunner、tools（注册表 + 14 个工具）
+│   ├── agent/                 # 系统提示词、AgentRunner、tools（注册表 + 21 个工具）
 │   ├── llm/OpenAiCompatibleClient.ts # SSE 流式 + tool_calls 重组 + 中止
 │   ├── ipc/registerIpcHandlers.ts    # IPC 路由（校验发送方）
 │   └── util/                         # ids / urls / JsonFileStore
@@ -160,7 +162,7 @@ renderer (React)          preload (contextBridge)         main (Electron)
 | 工具 | 作用 |
 | --- | --- |
 | `browser_tabs` | 列出所有标签页与前台标签 |
-| `browser_state` | 读取标签页状态（URL / 标题 / loading / 前进后退 / 错误） |
+| `browser_state` | 读取标签页状态（URL / 标题 / loading / 前进后退 / 错误 / 滚动位置 / 焦点） |
 | `browser_open_tab` | 新建标签页并加载网址（或搜索词） |
 | `browser_close_tab` | 关闭标签页 |
 | `browser_switch_tab` | 切换前台标签页 |
@@ -168,13 +170,22 @@ renderer (React)          preload (contextBridge)         main (Electron)
 | `browser_history` | back / forward / reload / stop |
 | `browser_snapshot` | 扫描可交互元素，返回带 `ref` 的清单（**点击/输入前必用**） |
 | `browser_read` | 提取页面正文（优先 article/main） |
-| `browser_click` | 按 `ref` 点击元素 |
-| `browser_type` | 按 `ref` 输入文本，可选回车提交 |
-| `browser_scroll` | 按方向/像素滚动，或直达页面顶部/底部 |
-| `browser_wait` | 等待 SPA 渲染稳定后回报状态 |
+| `browser_zoom` | 读取/设置页面缩放；窄面板下缩小页面即可恢复桌面布局 |
+| `browser_click` | 按 `ref` / CSS 选择器 / 可见文字点击（支持右键、双击） |
+| `browser_type` | 输入文本（覆盖或追加），回读写入结果，可选回车提交 |
+| `browser_press_key` | 按 Enter / Escape / Tab / 方向键等真实按键 |
+| `browser_select` | 选择原生 `<select>` 的选项 |
+| `browser_hover` | 悬停以展开 hover 菜单 / tooltip |
+| `browser_upload` | 把本地文件附加到 `<input type="file">`；省略 ref 时填入刚打开的 chooser |
+| `browser_file_choose` | 报告 / 让用户选择 / 取消页面刚打开的文件选择框 |
+| `browser_scroll` | 真实滚轮滚动，或把指定元素滚进视口 |
+| `browser_wait` | 固定等待 SPA 渲染 |
+| `browser_wait_for` | 等某个选择器 / 文字出现或消失（条件满足立即返回） |
+| `browser_eval` | 兜底：在页面里执行一个表达式并返回 JSON 值 |
 
-`ref` 只在最近一次快照内有效；页面变化后必须重新快照——这一点在系统提示词里明确约束。
-系统提示词位于 `src/main/agent/systemPrompt.ts`，每次请求都会附带**实时的标签页上下文**。
+`ref` 只在最近一次快照内有效；页面变化后必须重新快照。快照会带上 `placeholder / label / hint / accept / class`，
+这也是"标题框 vs 正文框"、"视频上传框 vs 图片上传框"能被区分开的原因；快照没覆盖到的元素还可以直接用
+CSS 选择器操作。系统提示词位于 `src/main/agent/systemPrompt.ts`，每次请求都会附带**实时的标签页上下文**。
 
 ---
 
@@ -246,8 +257,10 @@ $env:ELECTRON_BUILDER_BINARIES_MIRROR="https://npmmirror.com/mirrors/electron-bu
 
 - 模型请求默认走 **Chromium 网络栈**（`session.fetch`），在存在 TLS 指纹识别的网络下也能用；`LLM_TRANSPORT=node` 可切回 Node 栈做对照（见 [04-agent.md](docs/dev/04-agent.md) 2.6）。
 - 对话内容以纯文本 + 链接识别呈现，未引入 Markdown 渲染器（保持依赖精简，可后续替换 `MessageItem`）。
-- 页面自动化不跨 `<iframe>`、不进 Shadow DOM；部分"伪按钮"（0 尺寸元素）会被快照过滤；
-  文件上传只支持主文档里的 `<input type="file">`（iframe 内的上传框目前无法自动处理）。
+- 页面自动化会遍历**同源 `<iframe>` 与开放 Shadow DOM**；跨域 iframe 无法读取，快照会显式列出这些来源。
+  "伪按钮"（`div/span` + `addEventListener`）通过 `cursor:pointer` 与按钮类 class 兜底识别，不再漏抓；
+  文件上传支持主文档里的 `<input type="file">`；点击后动态创建的 input 由文件选择框拦截（`FileChooserBroker`）接管，
+  能拿到 `backendNodeId` 就能自动填入。File System Access API（`showOpenFilePicker`）没有节点句柄，需要用户手动选择。
 - `WebContentsView` 后端为实验实现：原生视图覆盖渲染层，窗口缩放瞬间可能有一帧错位。
 - 暂未实现：页面截图（多模态输入）、会话导出 / 搜索、自动更新。
 - 数据都存于 Electron `userData` 目录 `%APPDATA%\BrowserPilot`（设置面板"关于"会显示完整路径）：

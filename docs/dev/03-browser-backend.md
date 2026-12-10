@@ -151,20 +151,20 @@ this.backend.attachWebContents(tabId, guest)
 
 ### 6.1 注入方式
 
-页面脚本写在 `src/main/browser/pageScripts.ts`，每个函数都是**自包含**的（不引用模块作用域），
-运行时用 `Function.prototype.toString()` 序列化，再交给 guest 执行：
+页面脚本写在 `src/main/browser/pageScripts.ts`。分两层：
+
+- `pagePrelude()`：把共享运行时装到 `globalThis.__bpt`（可见性判断、顶层视口坐标、label/hint 提取、ref 解析、同源子帧列表）。幂等，带 `version`，每次调用其它脚本前先执行一次；
+- 其余脚本：每个函数仍然**自包含**（不引用模块作用域），只通过 `__bpt` 互相协作。
 
 ```ts
 // PageAutomation.ts
-snapshot() {
-  return this.run(`(${pageSnapshot.toString()})()`)
-}
-click(ref: number) {
-  return this.run(`(${pageClick.toString()})(${Number(ref)})`)
-}
-private async run(code: string) {
-  if (this.wc.isDestroyed()) throw new Error('the page is no longer available')
+private async run<T>(expression: string): Promise<T> {
+  const code = `(() => { (${pagePrelude.toString()})(); return (${expression}); })()`
   return this.wc.executeJavaScript(code, true)   // userGesture = true
+}
+
+snapshot(limit = 220) {
+  return this.run(`(${pageSnapshot.toString()})(${Number(limit)})`)
 }
 ```
 
@@ -176,44 +176,87 @@ private async run(code: string) {
 
 约束（写新脚本时必须遵守）：
 
-1. 不能引用模块里的变量/导入；
+1. 不能引用模块里的变量/导入（共享逻辑放 `pagePrelude`）；
 2. 只能返回 JSON 可序列化的值（`executeJavaScript` 会把结果序列化回主进程）；
 3. 必须假定页面可能是恶意的：只读 DOM、派发事件，不注入任意 HTML。
 
-### 6.2 五个脚本
+### 6.2 页面脚本
 
 | 脚本 | 作用 | 关键实现 |
 | --- | --- | --- |
-| `pageSnapshot()` | 扫描可交互元素，打上 `data-agent-ref`，返回清单 | 选择器覆盖 `a[href] button input textarea select summary [role=...] [contenteditable] [onclick]`；过滤不可见元素（尺寸 > 0、非 `display:none`、非 `visibility:hidden`）；**隐藏的 `input[type=file]` 例外保留并标记 `hidden`**；最多 160 个 |
+| `pagePrelude()` | 共享运行时 | 安装 `__bpt`：`isVisible`（按元素自己的 window 取 computedStyle）、`absRect`（把同源 iframe 偏移逐层加到顶层视口坐标）、`labelOf/hintOf/textOf/iconOf`、`resolve/find`、`documents`（含同源子帧，深度 2）、`elementAt/scorePoint/pointCandidates`（命中测试） |
+| `pageSnapshot(limit)` | 扫描可交互元素 | 语义选择器（`a[href] button input textarea select label [role=…] [contenteditable] [onclick] [data-track] [aria-haspopup] [tabindex="0"]`）**加 `cursor:pointer` 兜底**（现代站点把按钮画在 `div/span` 上）；输出 `label / placeholder（含 data-placeholder）/ hint（最近的可读祖先）/ icon（svg > use 的符号名，如 #ellipsis）/ accept / class / value / checked / expanded`；遍历开放 shadow root 与同源 iframe；同一块可点区域只保留最外层（图标容器已在列表里时丢掉里面的 `<svg>` 镜像）、含 ≥3 个其它交互元素的纯容器剪掉；默认上限 220 |
 | `pageReadText(max)` | 提取正文 | 依次尝试 `article / main / [role=main] / #content / .content`，取 `innerText >= 200` 的那个，否则 `body`；压缩空白、去重空行、按 `max` 截断 |
-| `pageClick(ref)` | 点击 | `scrollIntoView({block:'center'})` → 派发 `pointerdown/mousedown/pointerup/mouseup/click` → `el.click()` |
-| `pageType(ref, text, submit)` | 输入 | `focus()` → 用原型上的 `value` setter 赋值（绕过 React/Vue 的受控组件拦截）→ 派发 `input`/`change`；`submit` 时补 `Enter` 三连并 `form.requestSubmit()` |
-| `pageScroll(mode, amount, ref)` | 滚动 | `top/bottom/by/element` 四种模式，返回当前 `scrollY / scrollHeight / viewportHeight` |
+| `pageInfo()` | 当前地址/滚动/焦点 | 动作后核对"我在哪、焦点落在哪个元素" |
+| `pageTarget(spec)` | 解析目标并给出坐标 | `ref` / CSS `selector` / 可见 `text` 三选一 → `scrollIntoView({block:'center'})` → 等一帧 → 返回顶层视口中心点、尺寸、是否在视口内、placeholder/label/editable |
+| `pagePickPoint(spec)` | 解析目标并挑**可点的落点** | 在 `pageTarget` 的基础上做命中测试：`elementFromPoint` 落在无 class 的 SVG 叶子（`use/path/…`）或 <5px 的节点上时，在元素内试候选点（3×3 网格 + 边中点 + 30%/70% 高度），选一个命中"有身份"节点的；返回 `adjusted/why/centre/hit/centreHit`，供工具结果如实告诉模型"点到了哪个节点" |
+| `pageWatchStart()` / `pageWatchRead()` | 动作效果观测 | 派发前装 `MutationObserver`（子树/属性/字符数据），派发后汇总 mutation 数、url/title 变化、新增文本；`changed=false` 是"点了但页面没反应"的硬信号 |
+| `pageClick(spec)` | DOM 合成点击（兜底） | 坐标不可用时才走：`pointerdown/mousedown/pointerup/mouseup/click` + `el.click()`；点 file input 会被拒绝 |
+| `pageTypeInto(spec, text, mode)` | JS 写入（兜底） | `focus()` → contenteditable 用 `textContent` + `beforeinput/input`；`input/textarea` 用原型 setter 绕过受控组件 |
+| `pageField(ref)` | 回读字段 | 返回 value/text/placeholder/checked/disabled，输入后立刻核对 |
+| `pageSelectOption(ref, value)` | 原生 `<select>` | 按 value / 文本精确 / 文本包含匹配，派发 `input`+`change` |
+| `pageScroll(mode, amount, ref)` | 滚动 | `top/bottom/by/element`；主进程对 `by` 用真实滚轮事件，能触发懒加载 |
+| `pageWaitFor(selector, text, gone, timeout)` | 条件等待 | 120ms 轮询选择器/正文文本，条件成立立即返回，不等满超时 |
 
 ### 6.3 ref 协议（重点）
 
 模型"看见"页面的方式是快照文本：
 
 ```
-url: https://example.com/
-title: Example Domain
-scroll: 0/900 (viewport 700)
+url: https://tieba.baidu.com/f?kw=李毅
+title: 李毅吧-百度贴吧
+scroll: 0/789 (viewport 789)
 interactive elements (refs valid for this snapshot only):
-1. <a> "More information..." href=https://www.iana.org/domains/example
+33. <div class="button-wrapper button-wrapper--gray operate-btn publish"> "发贴"
+30. <div placeholder="必填，请输入贴子标题(5-31个字)">
+32. <div placeholder="请输入正文（建议200-2000字）">
+86. <div class="issue-btn button-wrapper button-wrapper--primary"> "发布"
 ```
 
 规则：
 
-- `ref` 是**快照内的序号**，映射到 DOM 上的 `data-agent-ref="N"` 属性；
-- 每次快照先清掉旧的 `data-agent-ref`，从 1 重新编号；
-- 页面一旦变化（导航、点击、动态渲染），旧 ref 可能指向别的元素——所以系统提示词里明确要求
-  **"点击/输入前必须重新 snapshot"**；
-- `browser_click` / `browser_type` 找不到 ref 时会返回
-  `element ref 12 not found, take a new snapshot`，模型看到这句就会重新快照（这是自愈的关键）。
+- `ref` 是**快照内的序号**，映射到主进程侧 `__bpt.refs` 这个 `Map<number, Element>`，不再往 DOM 上打属性；
+- 每次快照重建 Map，从 1 重新编号；`__bpt.doc` 记录快照时的 `document`，页面导航后 `resolve()` 会返回
+  "the page navigated since the last snapshot"；
+- 元素被重新渲染（`!el.isConnected`）时返回 `ref N is stale (element was re-rendered)`，模型据此重新快照；
+- **ref 不是唯一入口**：`browser_click` / `browser_type` / `browser_hover` 都接受 `selector` 或 `text`，
+  用于快照没覆盖到的自绘控件、动态弹层，或用旧 ref 失败后的重试。
 
-### 6.4 点击/输入后的等待
+### 6.4 真实输入优先（关键）
 
-`BrowserService.clickRef()` 在派发后做了 `settle()`：
+早期实现只派发合成 DOM 事件，结果在贴吧这类站点上"点了没反应、输入看不见"——因为前端会校验
+`event.isTrusted`、依赖真实焦点与 selection，Quill 之类的编辑器也只认真实的编辑命令。
+现在动作走浏览器的输入通道：
+
+| 动作 | 实现 |
+| --- | --- |
+| 点击 / 右键 / 双击 | `webContents.sendInputEvent({type:'mouseMove'})` + `mouseDown/mouseUp`（在 `pagePickPoint` 给出的、经过命中测试的坐标上；坐标按 `zoomFactor` 从 CSS px 换算成 DIP） |
+| 输入 | 先真实点击聚焦 → `selectAll()`（replace 模式）→ `webContents.insertText(text)` |
+| 按键 | `sendInputEvent({type:'keyDown'/'char'/'keyUp', keyCode})`，支持 Enter/Escape/Tab/方向键与单字符 |
+| 悬停 | `sendInputEvent({type:'mouseMove'})`，用来展开 hover 菜单 |
+| 滚动 | `sendInputEvent({type:'mouseWheel', deltaY})`，能触发懒加载 |
+
+坐标不可用（元素在当前视口外、被遮挡、目标是隐藏元素）时，才回退到 `pageClick` / `pageTypeInto` 的 DOM 方案。
+输入完成后一定用 `pageField` 回读，把"实际写进去了什么"作为工具结果返回给模型——这正是"以为写进正文、
+其实写进标题"那类错误的防线。
+
+**点击也必须可观测。** 真实点击发出去了，但落点可能只是图标里的一个绘制节点（例如贴吧"···"是
+`div > svg > use`，中心正好落在 17×3 的 `<use>` 上），站点按 `e.target` 判断时行为完全不同——
+页面"什么都不会发生"。如果工具只回报 `clicked`，模型无法区分"点歪了"和"这个功能不存在"，
+就会把后者当成结论。所以 `browser_click` 现在回报三件事：
+
+```
+clicked <div> class="more-action" icon=#ellipsis (moved off centre — the centre landed on a decorative node (<use>); clicked a point -10px vertically instead)
+page reacted (3 DOM mutation(s), new text: "评论权限 删除")
+```
+
+没有反应时则明确写 `NO VISIBLE CHANGE in the 250ms after the click (0 DOM mutations, url and title unchanged)`，
+并给出下一步（换内层选择器 / 换入口 / 读组件状态），而不是让模型去猜"站点不支持"。
+详细决策见 [ADR-14](09-decisions.md)。
+
+### 6.5 点击/输入后的等待
+
+`BrowserService.click()` 在派发后做了 `settle()`：
 
 ```ts
 await delay(400)                          // SPA 路由/请求的常见延迟
@@ -221,24 +264,53 @@ if (tab.loading) await waitForLoad(...)   // 真发生了导航就等加载完
 await delay(150)                          // 再给一帧给 React 渲染
 ```
 
-这让"点完立刻读页面"也能读到新内容，而不需要模型手动 `browser_wait`。
+这让"点完立刻读页面"也能读到新内容，而不需要模型手动 `browser_wait`。需要精确条件时用
+`browser_wait_for`：它在页面里轮询选择器/文本，条件一成立就返回。
 
-### 6.5 文件上传（CDP，不是页面脚本）
+### 6.6 文件上传与文件选择框（CDP）
 
 JS 出于安全不允许给 `<input type="file">` 赋值，所以上传不能走 `executeJavaScript`。
-`PageAutomation.upload(ref, path)` 改用 `webContents.debugger`：
+`PageAutomation.upload(ref, files)` 改用 `webContents.debugger`：
 
-1. `Runtime.evaluate` 确认 ref 是 `input[type=file]`（隐藏的输入框也在快照里保留）；
+1. `Runtime.evaluate` 从 `__bpt.refs` 里取元素并确认它是 `input[type=file]`（隐藏的输入框也在快照里保留）；
 2. 再取一次元素句柄拿到 `objectId`；
-3. `DOM.setFileInputFiles({ files: [path], objectId })` —— Chromium 会自动派发 `input` / `change`，
+3. `DOM.setFileInputFiles({ files, objectId })` —— Chromium 会自动派发 `input` / `change`，
    页面里的预览和校验逻辑照常触发。
 
-失败的情况（没有 file input、自定义上传控件、调试通道被 DevTools 占用）会返回错误文本，
-由 agent 把控制权交给用户手动选择文件。另外 `pageClick` 会拒绝点击 file input 本身——
-否则会弹出系统文件对话框并卡住页面自动化。
+页面上经常同时有两个 file input（视频 / 图片·封面），快照会带出 `accept` 与 `hint`，模型据此选对那个。
+
+**点击上传按钮 ≠ 一定能直接 upload。** 很多站点（包括贴吧）是在按钮的 click 处理器里
+**临时创建** file input 再 `input.click()`，此时快照里没有这个 input，而且浏览器会弹出原生文件选择框。
+原生对话框属于 Chromium 进程之外，agent 看不到它是否打开、用户选了什么，页面 DOM 也不会变化——
+这正是"点了没反应"的根源。
+
+`FileChooserBroker`（`src/main/browser/FileChooserBroker.ts`）把这件事变成可观测事件：
+
+1. 每个标签页的 guest `webContents` 绑定后，`webContents.debugger.attach('1.3')`，
+   `Page.enable` + `Page.setInterceptFileChooserDialog({enabled:true})`；
+2. 页面请求文件时 Chromium **不弹原生框**，改发 `Page.fileChooserOpened`
+   （含 `mode` 与 `<input type=file>` 的 `backendNodeId`）；
+3. broker 记下这个"等待中的选择框"，读 input 的 `accept` / `multiple`，
+   通过 `BrowserState.fileChooser` 推给渲染层，同时把它写进 `browser_state` / `browser_snapshot` 的工具结果；
+4. 之后有三条出口：
+   - **agent 已有路径**：`browser_upload(path, ref 省略)` → `DOM.setFileInputFiles({files, backendNodeId})`；
+   - **用户来选**：应用自己的 `dialog.showOpenDialog`（按 `accept` 生成过滤器）→ 同样用
+     `DOM.setFileInputFiles` 附加，并把"用户已选择"事件回灌给 agent；
+   - **取消**：`DOM.setFileInputFiles({files: [], backendNodeId})`（空文件列表即可释放这个 chooser）。
+5. 只有 `<input type=file>` 有 `backendNodeId`。`showOpenFilePicker` 这类 File System Access API
+   的 chooser 没有节点句柄，`fillable=false`：UI 提示用户在页面内手动选择，broker 不假装能代填。
+
+没有采用 `Page.handleFileChooser`：当前 Electron 41 的 Chromium 不暴露该命令
+（`-32601`），`DOM.setFileInputFiles` 是实际可用且能触发 `change` 的路径。
+
+失败的情况（debugger 被 DevTools/另一个客户端占用、`fillable=false`、节点已销毁）会返回错误文本，
+由 agent 把控制权交给用户。`pageClick` 仍然拒绝直接点击 file input——避免没有拦截时弹出系统框卡住自动化。
+
+> 拦截对**所有标签页**生效，所以用户手动点网页的上传按钮时也会看到应用的横幅而不是系统框；
+> 点"选择文件…"即可打开同一个系统对话框，选中的路径仍然由应用接管。这是"应用始终知道选了哪个文件"的代价。
 
 > 上传路径在工具层做白名单校验（图片/常见文档扩展名、必须是存在的绝对路径），
-> 页面里出现的路径不会被当作可上传文件。
+> 页面里出现的路径不会被当作可上传文件。用户通过应用对话框选择的路径是显式操作，不做扩展名白名单。
 
 ## 7. `WebContentsView` 实现
 

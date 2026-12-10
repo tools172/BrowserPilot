@@ -70,14 +70,21 @@
 - ✅ 天然带上下文（url/title/scroll），模型不必额外调用；
 - ❌ 解析回来做程序化断言不方便——所以调试断言走 CDP，而不是解析工具输出。
 
-### ADR-7 · 单轮最多 24 步工具调用
+### ADR-7 · 单轮按预算停止，而不是固定步数
 
-**决策**：`MAX_AGENT_STEPS = 24`，超出后停止并提示"已达上限，请再发一条消息"。
+**决策**：一条用户消息算一轮，本轮有 token / 时长 / 步数兜底三份预算（存 `settings.agent`），任一用尽就停止，并在会话里说明停在哪。
 
-**理由**：正常任务 3–8 步就完成；24 步足够处理"多标签 + 多轮翻页"，
-同时能兜住模型陷入死循环（反复点同一个元素）时的成本爆炸。
+- `maxTokens = 30,000,000`：累计 prompt + completion；模型报告 `usage` 时用 `usage`，否则按文本估算（中文 ≈ 0.6 token/字）。每步重发全量历史，消耗随步数近似平方增长——3M ≈ 55 步，30M ≈ 170–180 步（贴吧发帖实测）
+- `maxDurationMs = 20 分钟`：略高于 token 预算的典型耗时，让 token 先成为瓶颈
+- `maxSteps = 400`：兜底，防"每步几乎不花 token"的死循环
 
-**调整**：改 `shared/defaults.ts` 即可，不需要动逻辑。
+**理由**：固定步数和任务难度无关。早期是 40 步，实际案例里两次贴吧发帖都在 40 步被截断，而累计消耗只有 5 万 token 左右——仅占 1M 上下文的 5%。真正该管的是成本和时间，不是步数；上下文窗口只决定"单次请求能看多少"，替代不了运行预算。改成 3M 后同一任务仍在 55 步、图片上传前后被截断（307.8 万 / 300 万），所以默认值提高到 30M（约 3 倍步数）。
+
+**后果**：
+- ✅ 简单任务快速收尾，长任务能多跑，成本仍有上界；
+- ✅ 设置面板可调，不同模型（1M flash / pro）可以给不同预算；
+- ❌ 没有 `usage` 时 token 数是估算，与账单有偏差；
+- ❌ 预算放宽后，模型可能把预算耗在无效探索上——所以 system prompt 增加了"连续 2 次无进展就停下汇报"的规则。
 
 ### ADR-8 · CDP 只在开发态开启，发布版硬关闭
 
@@ -153,7 +160,8 @@
 3. **文件上传用 DevTools 协议而不是页面脚本**：JS 不能给 file input 赋值，
    `PageAutomation.upload()` 用 `Runtime.evaluate` + `DOM.setFileInputFiles` 完成；
    隐藏的 file input 保留在快照里（标记 `hidden`），点击 file input 会被拒绝以免弹出系统文件框。
-   失败时把错误作为工具结果返回，模型据此请用户手动上传。
+   失败时把错误作为工具结果返回，模型据此请用户手动上传。动态 input / 点击后弹出的 chooser
+   由 ADR-13 的拦截器接管。
 
 **理由**：
 - 会话历史本身就是完整状态，另设状态机只会多一份"内存状态 vs 消息历史"的一致性问题；
@@ -163,8 +171,134 @@
 **后果**：
 - ✅ 登录、扫码、人工上传、支付确认都能用同一套流程衔接；
 - ✅ 不需要为"恢复"做序列化，应用重启后历史仍在，继续对话即可；
-- ❌ 上传只支持主文档里的 `<input type=file>`（iframe / 自定义上传控件需要用户手动完成）；
 - ❌ 提示词是行为约束，不是强制保证——模型仍可能忘记交还控制权，需要靠提示词迭代与回归测试。
+  （文件选择框已由 ADR-13 从"需要用户参与"里移除。）
+
+### ADR-13 · 文件选择框由应用接管，而不是让 agent "猜"或让用户手动操作
+
+**背景**：2026-12 的一次真实任务（贴吧发帖带图）暴露了一个感知盲区：
+agent 点击"图片"按钮后，页面动态创建 file input 并弹出**系统文件对话框**。
+对话框是 Chromium 进程之外的原生窗口，agent 只能看到 DOM 没变化，于是判断"点击没反应"；
+用户在弹出的框里选了图片，agent 也完全不知道，最后把图片丢了。
+根因不是"上传工具不好用"，而是 **file chooser 这个副作用不在 agent 的感知范围内**。
+
+**决策**：
+1. 每个 guest `webContents` 绑定后，用 `webContents.debugger` 开启
+   `Page.setInterceptFileChooserDialog({enabled:true})`：原生框不再出现。
+2. `Page.fileChooserOpened` 升级为一等事件：写入 `BrowserState.fileChooser`，
+   并出现在 `browser_state` / `browser_snapshot` / `browser_click` 的工具结果里。
+3. 三条出口，全部可观测：
+   - agent 已知路径 → `browser_upload(path)`（省略 ref）→ `DOM.setFileInputFiles({backendNodeId})`；
+   - 用户来选 → 应用自己的 `dialog.showOpenDialog`（按 `accept` 过滤）→ 同样附加；
+   - 取消 → `DOM.setFileInputFiles({files: [], backendNodeId})` 释放 chooser。
+4. 用户选择后 `AgentRunner.notifyUserFileChosen()` 往会话追加一条 `[应用事件]` 并自动起一轮；
+   `browser_file_choose` 则给 agent 一个同步的"让用户选"入口。
+5. 没有 `backendNodeId` 的 chooser（File System Access API）标记 `fillable=false`，
+   UI 隐藏"选择文件…"，提示用户在页面内手动选择——不假装能代填。
+
+**理由**：
+- 原生对话框天然在 DOM/文本感知之外；不拦截就只能靠"页面有没有变化"反推，必然误判。
+- 拦截后，"有没有弹出选择框、接受什么类型、是否还在等待"都变成结构化状态，agent 不需要看见系统窗口。
+- 应用自己拥有对话框 → 选中路径已知 → 可以自动附加并主动通知，用户不用再描述"我选了哪张图"。
+
+**后果**：
+- ✅ 动态创建的 input、隐藏 input、跨域 iframe 里的 input（只要点击能触发 chooser）都能自动填入；
+- ✅ 用户选完自动续跑，少一次"已上传"的往返；UI 有明确横幅告诉用户现在该做什么；
+- ❌ 需要常驻一个 debugger 连接；DevTools 或另一个 CDP 客户端占用时会退化为原生框
+  （记录 warning，工具仍会提示用户手动处理）；
+- ❌ Electron 41 的 Chromium 没有 `Page.handleFileChooser`，取消只能靠空 `setFileInputFiles`；
+- ❌ 自动续跑会在用户选择后立刻请求模型；若用户只是顺手传个文件，也会多一轮模型调用（可后续加设置开关）。
+
+### ADR-14 · 点击必须可观测：报告落点与页面反应，纯图标控件必须能被看见
+
+**背景**：2026-12-10 的贴吧删帖任务连续失败 3 次，同样的动作、同样的结论。PC 帖子页的"···"是
+`div(32×32) > svg(24×24) > use(17×3)`，几何中心正好落在 `<use>` 那条 3px 的线上；贴吧组件在
+`document` 上挂了守卫 `if (e.target.classList[0] !== 'ellipsis') 关闭菜单`，而 `<use>` 没有 class，
+于是菜单"打开即被关掉"。删除项其实一直在：组件状态里 `permissionList` 就是
+`[{name:'评论权限'},{name:'删除', action:'delete'}]`，脚本里也有确认弹窗和删除接口。
+但 agent 看到的是"点了没反应"，于是把失败升级成"网页端已下线删帖"，把任务推回用户。
+
+根因有三层，都不在页面本身：
+
+1. **工具只回报 `clicked`**，不告诉模型"按在了哪个节点上"和"页面有没有反应"，而这两件事决定了
+   下一步该"换个落点"还是"换个入口"；
+2. **快照看不见纯图标控件**：`.more-action` 没有 text / label / role，class 也不在按钮词表里，
+   被 `cursor:pointer` 兜底的过滤器丢掉，模型连"该点哪"都不知道；
+3. **提示词在教模型放弃**："连续 2 次没前进就停止试错并汇报""确认没有入口就直接给结论"，
+   正好把前两层的不确定性固化成"站点不支持"。
+
+**决策**：
+
+1. `browser_click` 改走 `pagePickPoint`：先算中心点，`elementFromPoint` 命中测试；中心落在无 class 的
+   SVG 叶子（`use/path/rect/…`）或 <5px 的节点上时，在元素内试候选点，选一个命中"有身份"节点的；
+   结果里写明 `moved off centre — the centre landed on a decorative node (<use>)`。
+2. 派发前 `pageWatchStart` 装 `MutationObserver`，派发后 250ms 用 `pageWatchRead` 汇总 mutation 数、
+   url/title 变化、新增文本。`changed=false` 时工具结果直接打印 `NO VISIBLE CHANGE` + 落点 + 下一步建议。
+3. 快照把 `<svg><use href="#x">` 的符号名作为 `icon` 输出（`icon=#ellipsis`），并丢掉与图标容器重复的
+   `<svg>` 镜像，让"图标按钮"在模型眼里和文字按钮一样可见。
+4. 提示词改成"失败先换命中点 → 换入口 → 读脚本/接口"，只有"必须用户本人完成"才交还控制权，
+   且禁止把"我没找到"写成"站点不支持"（要断言得有可验证证据）。
+
+**理由**：
+
+- "clicked 但没反应"是 agent 最贵的歧义：它无法区分"点歪了"和"功能不存在"，而两者的后续动作完全相反；
+- 落点是可观测的，`elementFromPoint` 几行代码就能说清，成本远低于让模型去猜；
+- 现代前端把按钮做成 `div > svg > use`，没有可读文本；不补这一步，模型对这类控件是"结构性失明"。
+
+**后果**：
+
+- ✅ 贴吧 PC 删帖入口重新可达：实测点击自动偏移 10px，菜单弹出，工具回报
+  `page reacted (3 DOM mutation(s), new text "评论权限 删除")`；
+- ✅ 所有"点了没反应"变成一句可读的事实，模型能自我纠正，不再把工具缺陷当站点结论；
+- ✅ 顺带修掉后台标签页 `requestAnimationFrame` 被节流导致的点击卡住（`nextFrame` 现在 50ms 封顶）；
+- ❌ 每次点击多约 250ms 的观察窗口；
+- ❌ 导航型点击（提交/确认）在新页面上读不到 effect，只剩 tab url 变化（后续可补 `navigated` 标记）；
+- ❌ 候选点仍可能全部不理想，此时保留中心点并如实报告"落点是 X"，不做静默假设。
+
+### ADR-15 · 视口由 agent 控制（缩放），而不是靠"换手机版站点"
+
+**背景**：面板宽度由用户的窗口布局决定（浏览器面板常只有 644 CSS px）。贴吧删帖任务里，
+agent 两次把这个宽度当成"删除入口不存在"的原因，最后改走 `/mo/` 手机版。实测 644px 下
+PC 页的 `permissionList` 里一直有 `删除`，菜单也能打开——真正原因是命中点（见 ADR-14）。
+但"视口不可控"依然是真实缺口：响应式站点在该宽度下会合法地裁掉桌面控件。
+
+**决策**：
+
+1. 新增工具 `browser_zoom`（读 / 设 0.25–3），底层 `webContents.setZoomFactor`；
+   `browser_state` / `browser_snapshot` 输出 `viewport WxH CSS px` 与 `zoom`。
+2. `PageAutomation` 派发鼠标事件前把坐标从 CSS px 换算成 DIP：`getBoundingClientRect` 是
+   CSS px，`sendInputEvent` 是 DIP，页面缩放把两者拉开；不换算就会"缩放后点击静默偏移"。
+3. 提示词：入口被窄视口裁掉时**先缩放**再看，不再用手机版站点绕过布局；操作完 `factor=1` 恢复。
+
+**理由**：缩放保持同一 URL、同一 DOM、同一语义，是"恢复桌面布局"；换手机版等于换了一个产品面
+（功能更少、接口不同），属于换目标而不是解决问题。
+
+**后果**：
+- ✅ 实测 67% 时视口 644→961 CSS px，且同一套点击仍然准确（工具回报 `page reacted` + 菜单出现）；
+- ❌ Chromium 的页面缩放是 per-site 的：换站点会回到 100%，agent 需要知道这一点；
+- ❌ 不能模拟 devicePixelRatio / 移动端 UA（那要 CDP `Emulation.*`，未做）；
+- ❌ agent 忘记恢复时，用户看到的页面仍是缩放状态（提示词要求恢复，但没有强制回滚）。
+
+### ADR-16 · 工具调用必须有边界：超时、可取消、默认拒绝权限
+
+**背景**：`AgentRunner` 只在两次工具之间检查 abort，`ToolRegistry.invoke` 没有超时。
+一次 `executeJavaScript` 在后台标签页因 rAF 节流挂了 120 秒（实测），整轮就卡在那里，
+用户点"停止"也没用。页面弹 `alert()` 会阻塞渲染进程，工具同样永远不返回。
+另外 Electron 默认**批准**权限请求——对一个被 agent 驱动的浏览器，等于允许页面自己开麦克风。
+
+**决策**：
+
+1. `ToolRegistry` 给每次调用 60 秒预算（`defineTool(..., { timeoutMs })` 可覆盖）；
+   超时返回可行动的文本（"页面可能被对话框/脚本阻塞" + 下一步），而不是静默等待。
+2. abort 信号传进 `invoke`：中止时抛 `AbortError` 结束整轮，而不是伪装成一条工具结果。
+3. `hardenBrowserSession`：默认拒绝一切权限请求，只放行 `clipboard-sanitized-write` 与 `fullscreen`；
+   拒绝时打日志。
+
+**后果**：
+- ✅ 单次挂死不再拖死整轮；"停止"能立即生效；相机/麦克风/定位/通知不再被静默授予；
+- ❌ 超时的 promise 仍在后台运行（没有把取消传播到页面里的调用）；
+- ❌ 仍没有 JS 对话框拦截（`alert/confirm/prompt` 依然会阻塞，需要 CDP `Page.javascriptDialogOpening`）；
+- ❌ 模型请求本身没有超时（只有用户中止），长尾请求仍可能长时间占住一轮。
 
 ## B. FAQ
 **Q1：模型说"已经打开了页面"，但右边没变化？**
@@ -172,11 +306,18 @@
 URL 不被允许（只放行 http/https）、页面加载超时、标签被并发关闭。
 
 **Q2：为什么有的按钮点不动？**
-三类原因：
+五类原因：
 1. 元素在 **iframe** 里——当前快照不跨 iframe（路线图里有）；
-2. 元素在 **Shadow DOM** 里——`querySelectorAll` 找不到；
-3. 元素尺寸为 0（靠伪元素撑起来的"假按钮"）——被可见性过滤掉了。
-排查方式：用 CDP 对着那个 webview `eval` 一下 `getBoundingClientRect()`。
+2. 元素在 **Shadow DOM** 里——`querySelectorAll` 找不到（开放 shadow root 已覆盖，闭合的不行）；
+3. 元素尺寸为 0（靠伪元素撑起来的"假按钮"）——被可见性过滤掉了；
+4. **几何中心落在绘制节点上**（`div > svg > use` 的图标按钮，中心正好是那根 3px 的线）——
+   站点若按 `e.target` 分支，行为会和点外层元素完全不同；`browser_click` 会自动偏移并写明
+   `moved off centre`，看这条就知道是不是这个原因；
+5. 站点自己就没渲染这个入口（条件分支为 false）——此时点不动是正常的，先用 `browser_eval`
+   读组件状态，不要用"找不到"推断"不支持"。
+
+排查方式：看 `browser_click` 结果里的落点与 `NO VISIBLE CHANGE`；必要时用 CDP 对着那个 webview
+`eval` 一下 `getBoundingClientRect()` 与 `document.elementFromPoint(x, y)`。
 
 **Q3：能让智能体操作主窗口自己的界面吗？**
 不能，而且是**结构性**不能：
@@ -226,7 +367,7 @@ Electron 自带整个 Chromium。`app.asar` 只有 335KB，剩下都是运行时
 | **host window** | 承载浏览器的那个窗口（也是 UI 所在的窗口） |
 | **ref** | 快照里给可交互元素编的号，映射到 DOM 的 `data-agent-ref` |
 | **snapshot** | 一次页面结构扫描，产出带 ref 的元素清单 |
-| **step** | 一次"模型请求 + 工具执行"的循环，单轮上限 24 |
+| **step** | 一次"模型请求 + 工具执行"的循环；单轮由预算（token / 时长 / 步数兜底）决定何时停止 |
 | **hand-off** | 需要用户参与时 agent 结束本轮、等用户完成后回复再从历史断点继续的交互方式 |
 | **CDP** | Chrome DevTools Protocol，用于调试/驱动页面，文件上传也走它 |
 | **userData** | Electron 的应用数据目录（根下是 `settings.json`，子目录 `sessions\` 存会话、`web_cache\` 存网页缓存与 Cookie） |

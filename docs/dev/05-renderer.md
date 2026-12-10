@@ -17,6 +17,7 @@ App
 ├─ BrowserPanel         浏览器区
 │   ├─ TabStrip         标签条（新建/切换/关闭）
 │   ├─ BrowserToolbar   前进/后退/刷新/停止 + 地址栏 + 下载图标（DownloadButton）
+│   ├─ FileChooserBar   页面请求文件时的横幅（选择文件… / 取消），来自 BrowserState.fileChooser
 │   ├─ WebviewHost      按后端渲染 <webview> 或原生占位 + 上报 bounds
 │   └─ StatusBar        悬停链接 / 加载状态 / 后端标识
 └─ SettingsDialog       模型与浏览器设置（overlay 弹窗；点遮罩不关闭，只有 ✕/保存/取消）
