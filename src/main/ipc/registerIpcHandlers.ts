@@ -13,6 +13,7 @@ export interface IpcDependencies {
   sessions: SessionStore
   browser: BrowserService
   runner: AgentRunner
+  cdpPort: number | null
   getWindow: () => BrowserWindow | null
 }
 
@@ -21,7 +22,7 @@ export interface IpcDependencies {
  * call comes from our own window, so a compromised webview cannot drive the app.
  */
 export function registerIpcHandlers(deps: IpcDependencies): void {
-  const { settings, sessions, browser, runner, getWindow } = deps
+  const { settings, sessions, browser, runner, cdpPort, getWindow } = deps
 
   const trusted = (event: IpcMainInvokeEvent): boolean => {
     const window = getWindow()
@@ -40,7 +41,8 @@ export function registerIpcHandlers(deps: IpcDependencies): void {
     version: app.getVersion(),
     electron: process.versions.electron,
     platform: process.platform,
-    configPath: settings.path
+    configPath: settings.path,
+    cdpPort
   }))
 
   handle<void>(IPC.app.openExternal, async (url: string) => {

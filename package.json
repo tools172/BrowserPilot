@@ -3,7 +3,10 @@
   "version": "0.1.0",
   "private": true,
   "description": "An AI agent that talks and drives an embedded browser (Electron + TypeScript + React)",
-  "author": "my-agent-app",
+  "author": {
+    "name": "my-agent-app",
+    "email": "dev@example.com"
+  },
   "license": "MIT",
   "main": "./out/main/index.js",
   "engines": {
@@ -17,8 +20,10 @@
     "typecheck:node": "tsc --noEmit -p tsconfig.node.json --composite false",
     "typecheck:web": "tsc --noEmit -p tsconfig.web.json --composite false",
     "build": "pnpm typecheck && electron-vite build",
-    "package": "pnpm build && electron-builder --dir",
-    "dist": "pnpm build && electron-builder"
+    "pack": "pnpm build && electron-builder --dir",
+    "dist": "pnpm build && electron-builder",
+    "dist:win": "pnpm build && electron-builder --win",
+    "cdp": "node scripts/cdp.mjs"
   },
   "dependencies": {},
   "devDependencies": {
@@ -34,26 +39,5 @@
     "typescript": "^5.9.3",
     "vite": "^7.3.8",
     "zustand": "^5.1.0"
-  },
-  "build": {
-    "appId": "com.example.myagentapp",
-    "productName": "MyAgentApp",
-    "directories": {
-      "output": "release",
-      "buildResources": "build"
-    },
-    "files": [
-      "out/**/*",
-      "package.json"
-    ],
-    "win": {
-      "target": [
-        "nsis"
-      ]
-    },
-    "nsis": {
-      "oneClick": false,
-      "allowToChangeInstallationDirectory": true
-    }
   }
 }

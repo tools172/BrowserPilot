@@ -6,7 +6,9 @@
 > 设计目标：把"听指令的浏览器"做成可扩展的架子 —— 浏览器实现（`webview` / `WebContentsView`）只是可替换的策略，
 > 智能体、UI、工具集都不依赖具体实现。
 
-![界面截图](docs/screenshot.png)
+![界面截图](docs/assets/screenshot.png)
+
+📖 **完整开发文档在 [`docs/`](docs/README.md)**：架构、IPC、浏览器抽象、Agent、渲染层、调试、打包、扩展指南、决策记录。
 
 ---
 
@@ -14,21 +16,25 @@
 
 **会话**
 - 左侧会话列表：新建、切换、删除，标题按首条消息自动生成，记录持久化到本地。
-- 中间对话区：流式输出、工具调用卡片（可展开看结果）、停止生成、错误提示、输入联想示例。
+- 中间对话区：流式输出、工具调用卡片（可展开看结果）、停止生成、错误提示、示例任务。
 
 **模型**
 - 左下角 `设置`：OpenAI 兼容接口，自定义 `Base URL` / `API Key` / `Model ID` / 温度 / 最大 token，并支持"测试连接"。
 - 默认预填 DeepSeek（`https://api.deepseek.com/v1`、`deepseek-chat`），也可换成 OpenAI、Ollama、vLLM、OpenRouter 等任意兼容服务。
 
 **内嵌浏览器**
-- 标签栏（新建 / 切换 / 关闭）、地址栏（支持网址和搜索词）、前进 / 后退 / 刷新 / 停止、底部状态栏（加载状态 + 悬停链接）。
-- 渲染后端可在设置中**运行时切换**：`webview`（默认）与 `WebContentsView`（实验性原生视图）。
+- 标签栏（新建 / 切换 / 关闭）、地址栏（网址或搜索词）、前进 / 后退 / 刷新 / 停止、底部状态栏。
+- 渲染后端可在设置中**运行时切换**：`webview`（默认）与 `WebContentsView`（原生视图）。
 - 独立持久化分区 `persist:agent-browser`，登录态可保留。
 
 **智能体**
 - 专业系统提示词：限定角色、能力边界、工作循环、安全边界与回答风格。
-- 13 个浏览器工具（见第 6 节），全部只作用于右侧浏览器；主窗口界面、文件系统、shell 一律不可达。
+- 13 个浏览器工具，全部只作用于右侧浏览器；主窗口界面、文件系统、shell 一律不可达。
 - 工具调用 → 结果回灌 → 继续推理，单轮最多 24 步，可随时中止。
+
+**开发体验**
+- 内置 **CDP 调试端口 9333**，可用 `pnpm cdp` 直接检查/驱动 App 与其中的网页。
+- VS Code 一键调试主进程 + 渲染进程；electron-builder 出 NSIS 安装包。
 
 ---
 
@@ -43,16 +49,16 @@ pnpm dev
 
 首次启动后点击左下角 **设置**，填入 `API Key` 与 `Model ID`（Base URL 已预填 DeepSeek），点 **测试连接** 确认可用，保存即可对话。
 
-常用脚本：
-
 | 命令 | 说明 |
 | --- | --- |
-| `pnpm dev` | 开发模式（Vite dev server + Electron，渲染进程 HMR） |
+| `pnpm dev` | 开发模式（Vite dev server + Electron，渲染进程 HMR，CDP 开在 9333） |
 | `pnpm dev:watch` | 同上，且主进程 / preload 变更后自动重启 |
+| `pnpm cdp <list\|eval\|shot>` | 通过 CDP 检查正在运行的 App（见第 7 节） |
+| `pnpm typecheck` | 仅类型检查（main/preload + renderer） |
 | `pnpm build` | 类型检查 + 产出 `out/` 生产包 |
 | `pnpm start` | 预览已构建产物 |
-| `pnpm typecheck` | 仅类型检查（main/preload + renderer） |
-| `pnpm dist` | 用 electron-builder 打包安装包（win nsis） |
+| `pnpm pack` | 打包成免安装目录 `release/win-unpacked/` |
+| `pnpm dist` | 打包成安装包（当前平台，Windows 为 NSIS） |
 
 > **Windows 提示**：若在某些 IDE 终端里启动报 `Cannot read properties of undefined (reading 'requestSingleInstanceLock')`，
 > 说明当前 shell 设置了 `ELECTRON_RUN_AS_NODE=1`，清掉该变量即可（`.vscode/launch.json` 已内置处理）。
@@ -71,34 +77,21 @@ src/
 │   ├── index.ts               # 组合根（依赖注入）
 │   ├── window/MainWindow.ts   # 窗口创建与外壳安全策略
 │   ├── security.ts            # 全进程加固（webview 清洗、禁止外壳导航）
-│   ├── config/SettingsStore.ts
+│   ├── config/                # SettingsStore（settings.json）、cdp.ts（9333 调试端口）
 │   ├── sessions/SessionStore.ts
-│   ├── browser/
-│   │   ├── IBrowserBackend.ts        # 浏览器后端契约
-│   │   ├── BaseBrowserBackend.ts     # 模板方法：标签页/导航/事件/自动化
-│   │   ├── BrowserBackendFactory.ts  # 注册表 + 工厂（运行时选择实现）
-│   │   ├── BrowserService.ts         # 门面：状态广播 + UI/Agent 统一入口
-│   │   ├── PageAutomation.ts         # 页面自动化（在每个 guest 里执行脚本）
-│   │   ├── pageScripts.ts            # 注入页面的自包含函数
-│   │   └── backends/
-│   │       ├── WebviewBackend.ts
-│   │       └── WebContentsViewBackend.ts
-│   ├── agent/
-│   │   ├── systemPrompt.ts           # 系统提示词（含实时浏览器上下文）
-│   │   ├── AgentRunner.ts            # 观察→决策→执行→验证 循环
-│   │   └── tools/                    # ToolRegistry / BrowserToolkit / args
+│   ├── browser/               # IBrowserBackend / Base / Factory / Service / 页面自动化 / backends
+│   ├── agent/                 # 系统提示词、AgentRunner、tools（注册表 + 13 个工具）
 │   ├── llm/OpenAiCompatibleClient.ts # SSE 流式 + tool_calls 重组 + 中止
 │   ├── ipc/registerIpcHandlers.ts    # IPC 路由（校验发送方）
 │   └── util/                         # ids / urls / JsonFileStore
 ├── preload/index.ts           # 唯一暴露面：contextBridge -> window.api
-└── renderer/
-    ├── index.html
-    └── src/
-        ├── App.tsx            # 三栏布局
-        ├── store/appStore.ts  # zustand（会话、消息、流事件、浏览器状态）
-        ├── components/        # Sidebar / ChatPanel / BrowserPanel / SettingsDialog ...
-        └── styles/app.css
+└── renderer/                  # React 界面（三栏布局、zustand、WebviewHost）
+docs/                          # 开发文档 + 截图
+scripts/cdp.mjs                # 极简 CDP 客户端（list / eval / shot）
+build/                         # 图标等打包资源
 ```
+
+详细逐文件说明见 [`docs/dev/01-architecture.md`](docs/dev/01-architecture.md)。
 
 ---
 
@@ -121,15 +114,15 @@ renderer (React)          preload (contextBridge)         main (Electron)
 ```
 
 要点：
-- **模型密钥只在主进程**，渲染进程拿不到；所有网络请求（LLM）都在主进程发起。
-- 渲染进程通过 `window.api`（preload 显式枚举）与主进程通信，`contextIsolation: true`、`nodeIntegration: false`。
+- **模型密钥只在主进程**，渲染进程拿不到；所有 LLM 请求都在主进程发起。
+- 渲染进程通过 `window.api`（preload 显式枚举）通信，`contextIsolation: true`、`nodeIntegration: false`。
 - 智能体永远只操作"浏览器面板里的 guest webContents"，主窗口自己的页面在服务层被校验排除。
 
 ---
 
 ## 5. 浏览器后端抽象（重点）
 
-`IBrowserBackend` 定义了 UI 和工具需要的全部能力；`BaseBrowserBackend` 用模板方法实现了**与实现无关**的 90%：
+`IBrowserBackend` 定义 UI 和工具需要的全部能力；`BaseBrowserBackend` 用模板方法实现了**与实现无关**的 90%：
 
 | 职责 | 位置 |
 | --- | --- |
@@ -179,26 +172,52 @@ renderer (React)          preload (contextBridge)         main (Electron)
 
 ## 7. 调试
 
+### 7.1 CDP（Chrome DevTools Protocol）
+
+开发态默认在 **9333** 端口开启 CDP，可以像调网页一样调这个 App，**也能调右侧浏览器里的网页**：
+
+```bash
+pnpm dev                       # 终端 A：启动应用
+pnpm cdp list                  # 终端 B：列出所有 target（page = UI，webview = 标签页）
+pnpm cdp eval "document.title"                      # 在 UI 里求值
+pnpm cdp eval "location.href" --url bing            # 在 bing 那个标签页里求值
+pnpm cdp shot ./tmp/ui.png                          # 截图
+```
+
+- 打包版默认关闭；需要时 `CDP_PORT=9333 BrowserPilot.exe`。
+- 端口可用 `CDP_PORT` 覆盖；设成非数字（如 `CDP_PORT=off`）可关闭。
+- 细节与排错见 [`docs/dev/06-debugging.md`](docs/dev/06-debugging.md)。
+
+### 7.2 VS Code
+
 `.vscode/launch.json` 提供：
 
-- **Electron: Dev (main + renderer)**：以 `--inspect=5858 --remoteDebuggingPort 9223` 启动 `electron-vite dev`（带 `--watch --sourcemap`）。
+- **Electron: Dev (main + renderer)**：以 `--inspect=5858` 启动 `electron-vite dev`（带 `--watch --sourcemap`）。
 - **Electron: Main (attach 5858)**：附加主进程断点（`src/main/**`）。
-- **Electron: Renderer (attach 9223)**：Chrome DevTools 协议附加渲染进程（`src/renderer/**`）。
+- **Electron: Renderer (attach 9333)**：Chrome DevTools 协议附加渲染进程（`src/renderer/**`）。
 - **Electron: Full debug**：一键同时启动上述三个（compound）。
 - **Electron: Preview built app**：先 `pnpm build` 再调试生产产物。
-
-也可以在运行中的窗口按 `Ctrl+Shift+I` 打开渲染进程 DevTools；`<webview>` 的页面调试可用右键"检查"
-（开发模式下也可在 guest 上调用 `openDevTools()`）。
 
 ---
 
 ## 8. 打包
 
 ```bash
-pnpm dist     # out/ + electron-builder -> release/
+pnpm pack       # 免安装目录
+pnpm dist       # 安装包（Windows: NSIS）
 ```
 
-产物默认输出到 `release/`；应用标识 `com.example.myagentapp` 可在 `package.json` 的 `build` 字段修改。
+配置在 [`electron-builder.yml`](electron-builder.yml)：`appId`、`productName: BrowserPilot`、NSIS 选项、图标（`build/icon.ico` / `icon.png`）。
+产物：`release/BrowserPilot-0.1.0-x64-setup.exe`（约 106 MB，其中 `app.asar` 仅 300 余 KB）。
+
+国内网络建议先设镜像，否则会卡在下载 Electron/NSIS：
+
+```powershell
+$env:ELECTRON_MIRROR="https://npmmirror.com/mirrors/electron/"
+$env:ELECTRON_BUILDER_BINARIES_MIRROR="https://npmmirror.com/mirrors/electron-builder-binaries/"
+```
+
+打包工具选型与 CI 方案见 [`docs/dev/07-packaging.md`](docs/dev/07-packaging.md)。
 
 ---
 
@@ -211,14 +230,16 @@ pnpm dist     # out/ + electron-builder -> release/
 - 应用外壳禁止自身导航；`window.open` 与外链统一交给系统浏览器。
 - 导航只允许 `http(s)` 与 `about:`；`javascript:`、`file:`、`data:` 无法被工具或地址栏打开。
 - 网页内容一律视为**不可信数据**：提示词明确禁止执行页面里的"指令"，也禁止代填密码 / 验证码 / 支付信息。
+- CDP 默认只在未打包时开启，发布版是关闭的。
 
 ---
 
 ## 10. 已知限制与后续方向
 
 - 对话内容以纯文本 + 链接识别呈现，未引入 Markdown 渲染器（保持依赖精简，可后续替换 `MessageItem`）。
-- `WebContentsView` 后端为实验实现：原生视图会覆盖渲染层，已按面板矩形同步，但窗口缩放瞬间可能出现一帧错位。
-- 暂未实现：页面截图（多模态输入）、下载管理、会话导出 / 搜索、多模型并行对比。
+- 页面自动化不跨 `<iframe>`、不进 Shadow DOM；部分"伪按钮"（0 尺寸元素）会被快照过滤。
+- `WebContentsView` 后端为实验实现：原生视图覆盖渲染层，窗口缩放瞬间可能有一帧错位。
+- 暂未实现：页面截图（多模态输入）、下载管理、会话导出 / 搜索、自动更新。
 - `sessions.json` / `settings.json` 存于 Electron `userData` 目录（设置面板底部会显示完整路径）。
 
 ---
@@ -226,3 +247,20 @@ pnpm dist     # out/ + electron-builder -> release/
 ## 11. 技术栈
 
 Electron 41.2.0 · TypeScript 5.9 · React 19 · Vite 7 · electron-vite 6 · zustand 5 · electron-builder 26
+
+---
+
+## 12. 文档
+
+| 文档 | 内容 |
+| --- | --- |
+| [docs/README.md](docs/README.md) | 索引与速览 |
+| [01-architecture.md](docs/dev/01-architecture.md) | 技术栈、进程模型、启动时序、一次对话的完整链路 |
+| [02-ipc-and-data.md](docs/dev/02-ipc-and-data.md) | IPC 全表、`window.api` 契约、数据模型、持久化 |
+| [03-browser-backend.md](docs/dev/03-browser-backend.md) | 浏览器抽象、webview 挂载时序、页面自动化与 ref 协议 |
+| [04-agent.md](docs/dev/04-agent.md) | 系统提示词、工具系统、Agent 循环、流式客户端 |
+| [05-renderer.md](docs/dev/05-renderer.md) | 组件树、zustand、`<webview>` 宿主、样式体系 |
+| [06-debugging.md](docs/dev/06-debugging.md) | CDP 9333、`pnpm cdp`、VS Code、常见坑 |
+| [07-packaging.md](docs/dev/07-packaging.md) | electron-builder、图标、签名、镜像、CI、选型对比 |
+| [08-extending.md](docs/dev/08-extending.md) | 加后端 / 加工具 / 换供应商 / 迁移目录结构 |
+| [09-decisions.md](docs/dev/09-decisions.md) | 设计决策（ADR）与 FAQ |

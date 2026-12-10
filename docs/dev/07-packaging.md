@@ -1,0 +1,174 @@
+# 07 · 打包与发布
+
+## 1. 命令
+
+```bash
+pnpm build      # 类型检查 + 三份产物到 out/
+pnpm pack       # build + 生成免安装目录 release/win-unpacked/
+pnpm dist       # build + 生成安装包（当前平台）
+pnpm dist:win   # 指定只出 Windows 包
+```
+
+首次执行会下载 Electron 运行时与 NSIS 工具链（见第 5 节镜像配置）。
+
+## 2. 配置：`electron-builder.yml`
+
+```yaml
+appId: com.example.myagentapp
+productName: BrowserPilot
+copyright: Copyright © 2026 BrowserPilot
+
+directories:
+  output: release
+  buildResources: build        # 图标等构建资源
+
+files:                          # asar 里只放运行期需要的东西
+  - out/**/*
+  - package.json
+  - '!**/*.map'
+  - '!**/*.ts'
+
+asar: true
+npmRebuild: false               # 纯 JS 依赖，没有原生模块要重编
+
+win:
+  icon: build/icon.ico
+  target: [{ target: nsis, arch: [x64] }]
+  artifactName: ${productName}-${version}-${arch}-setup.${ext}
+
+nsis:
+  oneClick: false                       # 出向导式安装器，而不是一键装
+  perMachine: false                     # 装到当前用户，不需要管理员
+  allowToChangeInstallationDirectory: true
+  createDesktopShortcut: true
+  createStartMenuShortcut: true
+  shortcutName: BrowserPilot
+  deleteAppDataOnUninstall: false       # 卸载保留会话/设置
+
+mac:
+  icon: build/icon.png
+  category: public.app-category.productivity
+  target: [dmg]
+
+linux:
+  icon: build/icon.png
+  target: [AppImage]
+  category: Utility
+```
+
+几个容易踩的点：
+
+| 配置 | 说明 |
+| --- | --- |
+| `files` 只写 `out/**/*` | 源码、`docs/`、`scripts/`、`node_modules` 都不进包；asar 只有 ~330KB |
+| `npmRebuild: false` | 没有原生依赖，跳过重建能省 30s+，也避免 pnpm 结构被误判 |
+| `main` 字段 | 必须指向 `./out/main/index.js`（`package.json`），否则安装后白屏 |
+| `productName` | 决定 exe 名、开始菜单名、以及**打包态的 userData 目录名** |
+| `perMachine: false` | 安装不需要 UAC；企业内批量部署再改 `true` |
+
+## 3. 产物
+
+```
+release/
+├─ win-unpacked/                    # 免安装版，双击 BrowserPilot.exe 直接跑
+│  ├─ BrowserPilot.exe              # ~222 MB（含 Chromium）
+│  └─ resources/app.asar            # ~335 KB（我们的代码）
+├─ BrowserPilot-0.1.0-x64-setup.exe # NSIS 安装包 ~106 MB
+└─ BrowserPilot-0.1.0-x64-setup.exe.blockmap   # 增量更新用
+```
+
+> `.blockmap` 配合 `electron-updater` 可以做差分更新；本项目暂未接入自动更新。
+
+## 4. 图标
+
+`build/icon.ico`（多尺寸 16–256）与 `build/icon.png`（512×512，mac/linux 用）。
+当前图标是脚本生成的：圆角渐变底 + 缺口圆环 + 中心点，呼应界面里的 `◎`。
+
+要换成正式图标：直接替换这两个文件即可，electron-builder 会自动写进 exe / dmg / AppImage。
+但注意：**窗口标题栏和任务栏图标来自 exe 资源**，而 macOS 的 Dock 图标来自 `icon.png`。
+
+## 5. 网络与镜像（国内环境必看）
+
+Electron 二进制和 NSIS 工具链默认从 GitHub 拉，国内经常超时。设置环境变量即可：
+
+```bash
+# Windows PowerShell
+$env:ELECTRON_MIRROR="https://npmmirror.com/mirrors/electron/"
+$env:ELECTRON_BUILDER_BINARIES_MIRROR="https://npmmirror.com/mirrors/electron-builder-binaries/"
+pnpm dist
+```
+
+缓存位置：
+
+- Electron 运行时：`%LOCALAPPDATA%\electron\Cache`
+- electron-builder 工具：`%LOCALAPPDATA%\electron-builder\Cache`
+
+清理缓存后首次打包会重新下载（≈150MB + 20MB）。
+
+## 6. 代码签名
+
+| 平台 | 现状 | 上线前要做 |
+| --- | --- | --- |
+| Windows | 无证书，`signing is skipped` | 买 OV/EV 证书，配置 `win.certificateFile` + `CSC_KEY_PASSWORD`，并恢复签名 |
+| macOS | 无签名 | `mac.identity` + `notarize`（公证），否则用户需要右键打开 |
+| Linux | 不需要 | — |
+
+没签名会触发 SmartScreen 的"未知发布者"提示，这是正常的；内部分发可以先接受。
+
+## 7. CI 示例（GitHub Actions 片段）
+
+```yaml
+- uses: pnpm/action-setup@v4
+  with: { version: 10 }
+- uses: actions/setup-node@v4
+  with: { node-version: 22, cache: pnpm }
+- run: pnpm install --frozen-lockfile
+- run: pnpm build
+- run: pnpm dist
+  env:
+    GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+```
+
+注意两点：
+
+1. **不要在 CI 里跑 GUI 冒烟测试**（无显示器）。要测就用 CDP + xvfb（Linux）或直接跳过。
+2. 产物在 `release/`，记得 `actions/upload-artifact`。
+
+## 8. 打包工具选型：我的判断
+
+| 方案 | 优点 | 缺点 | 适合 |
+| --- | --- | --- | --- |
+| **electron-builder**（当前） | 生态最成熟；NSIS/DMG/AppImage 一行配置；`electron-updater` 增量更新；pnpm 支持好 | 配置项多，报错信息偶尔晦涩；文档偏旧 | **推荐**：桌面分发、要自动更新、要多平台 |
+| electron-forge | 官方出品，`make` 抽象干净，Vite/Webpack 模板齐全；publisher 体系优雅 | maker 生态比 builder 小；NSIS 定制不如 builder 灵活 | 团队更看重"官方背书 + 模板化" |
+| electrobun | 基于 Bun，启动快、包体小 | 生态很新，Electron API 兼容性有限 | 愿意为体积/启动速度冒险 |
+| Tauri | 包体 ~10MB，内存低 | 用的是系统 WebView，**没有 `<webview>` 标签这种"内嵌浏览器"能力**，Chromium 版本随系统漂移 | 不适合本项目（我们的核心就是内嵌 Chromium） |
+
+**结论：这个项目继续用 electron-builder**。理由是这个项目的分发需求（Windows 安装包、将来加自动更新）
+正好落在 builder 最成熟的地方；而 Tauri 那种"省体积"的收益，会以失去"可编程的内嵌浏览器"为代价。
+
+如果哪天要做：
+- **自动更新** → 加 `electron-updater` + `publish` 配置，用 `blockmap` 差分；
+- **多平台** → 在 mac/linux 的 CI runner 上跑 `pnpm dist`（不要交叉编译，签名与 dmg 工具链会出问题）；
+- **体积优化** → 先用 `asarUnpack` 拆分大文件，再看 `electron-builder` 的 `compression: maximum`，
+  最后才考虑换内核。
+
+## 9. 打包后的验证清单
+
+```bash
+# 1. 能启动（用干净 userData，避免单实例锁干扰）
+Remove-Item "$env:APPDATA\BrowserPilot" -Recurse -Force -ErrorAction SilentlyContinue
+$env:CDP_PORT="9333"
+Start-Process release\win-unpacked\BrowserPilot.exe
+
+# 2. UI 起来了
+pnpm cdp list
+
+# 3. 内嵌浏览器也在
+pnpm cdp eval "document.querySelector('.browser-status-meta').textContent"
+
+# 4. 安装包能装
+release\BrowserPilot-0.1.0-x64-setup.exe
+```
+
+第 1 步的"干净 userData"很重要——如果上一次是强杀的，会残留单实例锁，导致**双击没反应**。
+这是本地验证时最常见的假故障（详见 `06-debugging.md` 6.1）。
