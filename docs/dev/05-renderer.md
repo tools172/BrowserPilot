@@ -25,6 +25,25 @@ App
 原则：**没有 "container component"**。组件直接 `useAppStore(selector)` 取需要的那一小片状态，
 避免层层传 props。
 
+### 1.1 布局状态（左右两栏都能收 / 放）
+
+| 状态 | store 字段 | 效果 |
+| --- | --- | --- |
+| 左栏折叠 | `sidebarCollapsed` | 264px → 52px 窄条，保留「展开 / 新建会话 / 设置」三个入口 |
+| 右栏折叠 | `browserCollapsed` | 右栏变 52px 窄条，露出当前标签的 favicon、新建标签、铺满按钮 |
+| 右栏铺满 | `browserMaximized` | 隐藏左栏与对话区，浏览器占满整个窗口 |
+
+实现要点：
+
+- 三种状态都只是给 `.app-shell` 加 class（`is-sidebar-collapsed` / `is-browser-collapsed` / `is-browser-maximized`），
+  由 CSS Grid 的 `grid-template-columns` 决定列宽，**不重排 DOM**；
+- 折叠右侧时 `browser-body` 只是 `display: none`：如果随折叠卸载 `<webview>`，页面会被重新加载、
+  滚动位置和表单内容全丢——这是刻意保持挂载的原因；
+- `toggleBrowserMaximized()` 会顺带把 `browserCollapsed` 置为 false，避免"铺满了但仍是折叠条"的矛盾状态。
+| 两侧都折叠 | 右侧铺满 |
+| --- | --- |
+| ![折叠态](../assets/layout-collapsed.png) | ![铺满](../assets/layout-maximized.png) |
+
 ## 2. store
 
 `src/renderer/src/store/appStore.ts`，一个 zustand store，形状：

@@ -8,13 +8,25 @@ import { useAppStore } from './store/appStore'
 export default function App() {
   const init = useAppStore((state) => state.init)
   const ready = useAppStore((state) => state.ready)
+  const sidebarCollapsed = useAppStore((state) => state.sidebarCollapsed)
+  const browserCollapsed = useAppStore((state) => state.browserCollapsed)
+  const browserMaximized = useAppStore((state) => state.browserMaximized)
 
   useEffect(() => {
     void init()
   }, [init])
 
+  const shellClass = [
+    'app-shell',
+    sidebarCollapsed ? 'is-sidebar-collapsed' : '',
+    browserCollapsed ? 'is-browser-collapsed' : '',
+    browserMaximized && !browserCollapsed ? 'is-browser-maximized' : ''
+  ]
+    .filter(Boolean)
+    .join(' ')
+
   return (
-    <div className="app-shell">
+    <div className={shellClass}>
       <Sidebar />
       <ChatPanel />
       <BrowserPanel />
