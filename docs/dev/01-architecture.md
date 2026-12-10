@@ -47,7 +47,7 @@ Electron 有三个执行环境，本项目的职责划分非常明确：
 │   ├─ DownloadService    系统"下载"目录 + 下载图标/浮层      │
 │   ├─ BrowserService ──► IBrowserBackend ──► WebviewBackend   │
 │   │                                    └─► WebContentsView   │
-│   ├─ ToolRegistry ◄── BrowserToolkit（13 个工具）             │
+│   ├─ ToolRegistry ◄── BrowserToolkit（14 个工具）             │
 │   └─ AgentRunner ──► OpenAiCompatibleClient (fetch + SSE)    │
 └───────────────▲──────────────────────────┬──────────────────┘
                 │ IPC (typed channels)     │ webContents.executeJavaScript
@@ -93,7 +93,7 @@ src/
 │   │   ├── AgentRunner.ts      # 对话循环
 │   │   └── tools/
 │   │       ├── ToolRegistry.ts # 注册表 + defineTool
-│   │       ├── BrowserToolkit.ts # 13 个工具的实现
+│   │       ├── BrowserToolkit.ts # 14 个工具的实现
 │   │       └── args.ts         # 宽松参数读取
 │   ├── ipc/registerIpcHandlers.ts # 通道 → 方法，带发送方校验
 │   └── util/                   # ids / urls / JsonFileStore
@@ -190,7 +190,7 @@ registerIpcHandlers({ ... })        // 之后再注册 IPC，避免渲染进程�
 | `BaseBrowserBackend` | 与实现无关的 90% 逻辑 | `wireEvents/syncFromWebContents` |
 | `PageAutomation` | 在一个 guest 上跑页面脚本 | `snapshot/click/type/scroll/read` |
 | `ToolRegistry` | 工具注册与调度，兜住所有异常 | `register/definitions/invoke` |
-| `BrowserToolkit` | 13 个工具的参数校验与结果格式化 | `tools()` |
+| `BrowserToolkit` | 14 个工具的参数校验与结果格式化 | `tools()` |
 | `AgentRunner` | 对话循环、消息映射、中止与错误处理 | `send/abort` |
 | `OpenAiCompatibleClient` | HTTP + SSE + tool_calls 重组 | `streamChat/probe` |
 

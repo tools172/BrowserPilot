@@ -32,7 +32,11 @@
 
 **智能体**
 - 专业系统提示词：限定角色、能力边界、工作循环、安全边界与回答风格。
-- 13 个浏览器工具，全部只作用于右侧浏览器；主窗口界面、文件系统、shell 一律不可达。
+- 14 个浏览器工具，全部只作用于右侧浏览器；主窗口界面、文件系统、shell 一律不可达。
+- **完整任务可以中断再继续**：遇到登录、验证码、扫码、系统文件选择框等无法代做的步骤，会明确告诉用户"卡在哪 + 请做什么"，然后结束本轮；
+  用户完成并回复后，agent 会重新观察页面并从断点继续，不会从头重做。
+- **文件上传**：用户给出本地图片/文档路径时，agent 用 `browser_upload` 把文件附加到页面的文件输入框（隐藏的也能处理）；
+  如果页面用自定义上传器或上传失败，会请用户手动选择文件，确认后继续提交。
 - 工具调用 → 结果回灌 → 继续推理，单轮最多 24 步，可随时中止。
 
 **开发体验**
@@ -84,7 +88,7 @@ src/
 │   ├── sessions/SessionStore.ts # 会话：一会话一文件（sessions/<id>.json）
 │   ├── downloads/DownloadService.ts # 下载跟踪：will-download → 下载图标/浮层
 │   ├── browser/               # IBrowserBackend / Base / Factory / Service / 页面自动化 / backends
-│   ├── agent/                 # 系统提示词、AgentRunner、tools（注册表 + 13 个工具）
+│   ├── agent/                 # 系统提示词、AgentRunner、tools（注册表 + 14 个工具）
 │   ├── llm/OpenAiCompatibleClient.ts # SSE 流式 + tool_calls 重组 + 中止
 │   ├── ipc/registerIpcHandlers.ts    # IPC 路由（校验发送方）
 │   └── util/                         # ids / urls / JsonFileStore
@@ -242,7 +246,8 @@ $env:ELECTRON_BUILDER_BINARIES_MIRROR="https://npmmirror.com/mirrors/electron-bu
 
 - 模型请求默认走 **Chromium 网络栈**（`session.fetch`），在存在 TLS 指纹识别的网络下也能用；`LLM_TRANSPORT=node` 可切回 Node 栈做对照（见 [04-agent.md](docs/dev/04-agent.md) 2.6）。
 - 对话内容以纯文本 + 链接识别呈现，未引入 Markdown 渲染器（保持依赖精简，可后续替换 `MessageItem`）。
-- 页面自动化不跨 `<iframe>`、不进 Shadow DOM；部分"伪按钮"（0 尺寸元素）会被快照过滤。
+- 页面自动化不跨 `<iframe>`、不进 Shadow DOM；部分"伪按钮"（0 尺寸元素）会被快照过滤；
+  文件上传只支持主文档里的 `<input type="file">`（iframe 内的上传框目前无法自动处理）。
 - `WebContentsView` 后端为实验实现：原生视图覆盖渲染层，窗口缩放瞬间可能有一帧错位。
 - 暂未实现：页面截图（多模态输入）、会话导出 / 搜索、自动更新。
 - 数据都存于 Electron `userData` 目录 `%APPDATA%\BrowserPilot`（设置面板"关于"会显示完整路径）：
@@ -271,7 +276,7 @@ Electron 41.2.0 · TypeScript 5.9 · React 19 · Vite 7 · electron-vite 6 · zu
 | [01-architecture.md](docs/dev/01-architecture.md) | 技术栈、进程模型、启动时序、一次对话的完整链路 |
 | [02-ipc-and-data.md](docs/dev/02-ipc-and-data.md) | IPC 全表、`window.api` 契约、数据模型、持久化 |
 | [03-browser-backend.md](docs/dev/03-browser-backend.md) | 浏览器抽象、webview 挂载时序、页面自动化与 ref 协议 |
-| [04-agent.md](docs/dev/04-agent.md) | 系统提示词、工具系统、Agent 循环、流式客户端 |
+| [04-agent.md](docs/dev/04-agent.md) | 系统提示词、工具系统、Agent 循环、mid-task 交互与文件上传、流式客户端 |
 | [05-renderer.md](docs/dev/05-renderer.md) | 组件树、zustand、`<webview>` 宿主、样式体系 |
 | [06-debugging.md](docs/dev/06-debugging.md) | CDP 9333、`pnpm cdp`、VS Code、常见坑 |
 | [07-packaging.md](docs/dev/07-packaging.md) | electron-builder、图标、签名、镜像、CI、选型对比 |

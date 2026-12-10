@@ -1,3 +1,6 @@
+import { statSync } from 'node:fs'
+import type { Stats } from 'node:fs'
+import { extname, isAbsolute } from 'node:path'
 import type { BrowserTabInfo } from '@shared/types'
 import type { BrowserService } from '../../browser/BrowserService'
 import type { PageSnapshot } from '../../browser/PageAutomation'
@@ -31,6 +34,7 @@ export class BrowserToolkit {
       this.readTool(),
       this.clickTool(),
       this.typeTool(),
+      this.uploadTool(),
       this.scrollTool(),
       this.waitTool()
     ]
@@ -259,6 +263,33 @@ export class BrowserToolkit {
     )
   }
 
+  private uploadTool(): AgentTool {
+    return defineTool(
+      'browser_upload',
+      'Attach a local file to a file input (<input type="file">) on the page. Pass the ref of the file input from the latest snapshot (hidden file inputs are included and marked "hidden"). Only upload a path the user explicitly provided. If the page has no file input, the ref is not a file input, or the upload fails, stop and ask the user to pick the file manually.',
+      objectSchema(
+        {
+          ref: { type: 'number', description: 'Ref of the file input from the latest snapshot.' },
+          path: { type: 'string', description: 'Absolute path of the local file to attach.' },
+          tab_id: TAB_ID
+        },
+        ['ref', 'path']
+      ),
+      async (args) => {
+        const ref = readNumber(args, 'ref')
+        if (ref === undefined) return { content: 'missing required argument "ref"', isError: true }
+        const filePath = resolveUploadPath(requireString(args, 'path'))
+
+        const result = await this.browser.uploadFile(ref, filePath, readString(args, 'tab_id'))
+        if (!result.ok) return { content: result.error ?? 'upload failed', isError: true }
+        return [
+          `Attached "${filePath}" to the file input (ref ${ref}).`,
+          'Take a new browser_snapshot to confirm the page shows the selected file, then continue (submit or publish).'
+        ].join('\n')
+      }
+    )
+  }
+
   private scrollTool(): AgentTool {
     return defineTool(
       'browser_scroll',
@@ -358,7 +389,8 @@ export class BrowserToolkit {
         element.placeholder ? `placeholder="${element.placeholder}"` : '',
         element.value ? `value="${element.value}"` : '',
         element.checked === undefined ? '' : `checked=${element.checked}`,
-        element.disabled ? 'disabled' : ''
+        element.disabled ? 'disabled' : '',
+        element.hidden ? 'hidden' : ''
       ].filter(Boolean)
 
       return `${element.ref}. <${tag}> ${extras.join(' ')}`.trim()
@@ -373,4 +405,51 @@ function requireUrlParam(): Record<string, unknown> {
     type: 'string',
     description: 'Absolute url, bare domain, or search keywords.'
   }
+}
+
+/**
+ * 允许上传的文件类型：覆盖发帖/表单常见的图片与文档。
+ * 白名单既避免把任意文件送进网页，也挡住误传目录/系统文件。
+ */
+const UPLOAD_EXTENSIONS = new Set([
+  '.png',
+  '.jpg',
+  '.jpeg',
+  '.gif',
+  '.webp',
+  '.bmp',
+  '.svg',
+  '.pdf',
+  '.txt',
+  '.md',
+  '.csv',
+  '.doc',
+  '.docx',
+  '.xls',
+  '.xlsx',
+  '.ppt',
+  '.pptx',
+  '.zip'
+])
+
+function resolveUploadPath(raw: string): string {
+  const value = raw.trim().replace(/^["']+|["']+$/g, '')
+  if (!value) throw new Error('path is empty')
+  if (!isAbsolute(value)) throw new Error(`path must be absolute: ${value}`)
+
+  let stats: Stats
+  try {
+    stats = statSync(value)
+  } catch {
+    throw new Error(`file not found: ${value}`)
+  }
+  if (!stats.isFile()) throw new Error(`not a regular file: ${value}`)
+
+  const extension = extname(value).toLowerCase()
+  if (!UPLOAD_EXTENSIONS.has(extension)) {
+    throw new Error(
+      `unsupported file type "${extension || '(none)'}"; allowed: ${[...UPLOAD_EXTENSIONS].join(', ')}`
+    )
+  }
+  return value
 }
