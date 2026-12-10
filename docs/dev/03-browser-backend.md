@@ -184,7 +184,7 @@ private async run(code: string) {
 
 | 脚本 | 作用 | 关键实现 |
 | --- | --- | --- |
-| `pageSnapshot()` | 扫描可交互元素，打上 `data-agent-ref`，返回清单 | 选择器覆盖 `a[href] button input textarea select summary [role=...] [contenteditable] [onclick]`；过滤不可见元素（尺寸 > 0、非 `display:none`、非 `visibility:hidden`）；最多 160 个 |
+| `pageSnapshot()` | 扫描可交互元素，打上 `data-agent-ref`，返回清单 | 选择器覆盖 `a[href] button input textarea select summary [role=...] [contenteditable] [onclick]`；过滤不可见元素（尺寸 > 0、非 `display:none`、非 `visibility:hidden`）；**隐藏的 `input[type=file]` 例外保留并标记 `hidden`**；最多 160 个 |
 | `pageReadText(max)` | 提取正文 | 依次尝试 `article / main / [role=main] / #content / .content`，取 `innerText >= 200` 的那个，否则 `body`；压缩空白、去重空行、按 `max` 截断 |
 | `pageClick(ref)` | 点击 | `scrollIntoView({block:'center'})` → 派发 `pointerdown/mousedown/pointerup/mouseup/click` → `el.click()` |
 | `pageType(ref, text, submit)` | 输入 | `focus()` → 用原型上的 `value` setter 赋值（绕过 React/Vue 的受控组件拦截）→ 派发 `input`/`change`；`submit` 时补 `Enter` 三连并 `form.requestSubmit()` |
@@ -222,6 +222,23 @@ await delay(150)                          // 再给一帧给 React 渲染
 ```
 
 这让"点完立刻读页面"也能读到新内容，而不需要模型手动 `browser_wait`。
+
+### 6.5 文件上传（CDP，不是页面脚本）
+
+JS 出于安全不允许给 `<input type="file">` 赋值，所以上传不能走 `executeJavaScript`。
+`PageAutomation.upload(ref, path)` 改用 `webContents.debugger`：
+
+1. `Runtime.evaluate` 确认 ref 是 `input[type=file]`（隐藏的输入框也在快照里保留）；
+2. 再取一次元素句柄拿到 `objectId`；
+3. `DOM.setFileInputFiles({ files: [path], objectId })` —— Chromium 会自动派发 `input` / `change`，
+   页面里的预览和校验逻辑照常触发。
+
+失败的情况（没有 file input、自定义上传控件、调试通道被 DevTools 占用）会返回错误文本，
+由 agent 把控制权交给用户手动选择文件。另外 `pageClick` 会拒绝点击 file input 本身——
+否则会弹出系统文件对话框并卡住页面自动化。
+
+> 上传路径在工具层做白名单校验（图片/常见文档扩展名、必须是存在的绝对路径），
+> 页面里出现的路径不会被当作可上传文件。
 
 ## 7. `WebContentsView` 实现
 

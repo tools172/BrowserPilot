@@ -53,19 +53,25 @@ export function pageSnapshot(): unknown {
 
   for (const el of Array.from(document.querySelectorAll(SELECTOR))) {
     if (elements.length >= 160) break
-    if (!isVisible(el)) continue
+
+    const input = el as HTMLInputElement
+    const tag = el.tagName.toLowerCase()
+    const isFileInput = tag === 'input' && input.type === 'file'
+    const visible = isVisible(el)
+    // 文件输入框经常藏在 display:none 后面，但它仍然能接收文件；
+    // 保留它（标记 hidden），agent 才能用 browser_upload 指定路径。
+    if (!visible && !isFileInput) continue
 
     ref += 1
     el.setAttribute('data-agent-ref', String(ref))
 
-    const input = el as HTMLInputElement
     const anchor = el as HTMLAnchorElement
-    const tag = el.tagName.toLowerCase()
     const ownText = clean(el.textContent)
     const label = clean(el.getAttribute('aria-label'))
     const text = (label || ownText || clean(el.getAttribute('title'))).slice(0, 120)
 
     const item: Record<string, unknown> = { ref, tag, text }
+    if (!visible) item.hidden = true
     const role = el.getAttribute('role')
     if (role) item.role = role
     if (input.type) item.type = input.type
@@ -121,6 +127,13 @@ export function pageClick(ref: number): unknown {
   const target = document.querySelector(`[data-agent-ref="${ref}"]`)
   if (!target) {
     return { ok: false, error: `element ref ${ref} not found, take a new snapshot` }
+  }
+  // 点击文件输入框会弹出系统文件选择框并卡住页面，必须走 browser_upload。
+  if (target instanceof HTMLInputElement && target.type === 'file') {
+    return {
+      ok: false,
+      error: 'this element is a file input; use browser_upload with a local file path instead of clicking it'
+    }
   }
 
   target.scrollIntoView({ block: 'center', inline: 'center' })

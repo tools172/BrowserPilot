@@ -241,6 +241,14 @@ export class BrowserService {
     return result
   }
 
+  /** Attaches a local file to a file input (see `PageAutomation.upload`). */
+  async uploadFile(ref: number, filePath: string, tabId?: string): Promise<ActionResult> {
+    const page = await this.requireBackend().getAutomation(this.resolveTabId(tabId))
+    const result = await page.upload(ref, filePath)
+    await this.settle()
+    return result
+  }
+
   async scrollPage(
     mode: 'by' | 'top' | 'bottom' | 'element',
     amount = 0,
