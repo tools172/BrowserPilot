@@ -16,6 +16,7 @@
 | 出安装包、接签名、上 CI | [07-packaging.md](dev/07-packaging.md) |
 | 加一种浏览器实现 / 迁移目录结构 | [08-extending.md](dev/08-extending.md) |
 | 想知道"为什么不用 X" | [09-decisions.md](dev/09-decisions.md) |
+| 改 CI、配分支保护、发版 | [10-ci-cd.md](dev/10-ci-cd.md) |
 
 ## 文档清单
 
@@ -30,6 +31,7 @@
 | [07-packaging.md](dev/07-packaging.md) | electron-builder 配置、产物、图标、签名、镜像、CI、打包工具选型 |
 | [08-extending.md](dev/08-extending.md) | 加后端、加工具、换供应商、加截图、迁移 `frontend/` 的方案 |
 | [09-decisions.md](dev/09-decisions.md) | 设计决策记录（ADR）与 FAQ |
+| [10-ci-cd.md](dev/10-ci-cd.md) | 分支模型与分支保护、CI 工作流、tag 自动发布、CHANGELOG 生成与排障 |
 
 ## 一分钟速览
 

@@ -1,5 +1,8 @@
 # BrowserPilot
 
+[![CI](https://github.com/tools172/BrowserPilot/actions/workflows/ci.yml/badge.svg?branch=dev)](https://github.com/tools172/BrowserPilot/actions/workflows/ci.yml)
+[![Release](https://github.com/tools172/BrowserPilot/actions/workflows/release.yml/badge.svg)](https://github.com/tools172/BrowserPilot/actions/workflows/release.yml)
+
 一个 **Electron + TypeScript + React** 桌面应用：左边是会话，中间是对话，右边是一个可被 AI 智能体操控的**内嵌浏览器**。
 你用自然语言下达任务，智能体通过工具在右侧浏览器里打开网页、点击、输入、翻页，并把结果整理回来。
 
@@ -68,6 +71,8 @@ pnpm dev
 | `pnpm start` | 预览已构建产物 |
 | `pnpm package` | 打包成免安装目录 `release/win-unpacked/` |
 | `pnpm dist` | 打包成安装包（当前平台，Windows 为 NSIS） |
+| `pnpm changelog` | 按 Conventional Commits 重新生成 `CHANGELOG.md` |
+| `pnpm release <patch\|minor\|major\|X.Y.Z>` | 在 dev 上改版本号 + 生成 changelog + 提交；`--tag-only` 用于 main 打 tag |
 
 > **Windows 提示**：若在某些 IDE 终端里启动报 `Cannot read properties of undefined (reading 'requestSingleInstanceLock')`，
 > 说明当前 shell 设置了 `ELECTRON_RUN_AS_NODE=1`，清掉该变量即可（`.vscode/launch.json` 已内置处理）。
@@ -238,6 +243,14 @@ $env:ELECTRON_BUILDER_BINARIES_MIRROR="https://npmmirror.com/mirrors/electron-bu
 
 打包工具选型与 CI 方案见 [`docs/dev/07-packaging.md`](docs/dev/07-packaging.md)。
 
+### CI/CD 与发布
+
+- `main` 受分支保护，只能通过 `dev` 分支的 PR 合入，CI 通过后才允许合并。
+- 推送 `vX.Y.Z` tag 会自动构建 Windows / macOS / Linux 安装包，并创建 GitHub Release。
+- `CHANGELOG.md` 与 Release Notes 都根据 [Conventional Commits](https://www.conventionalcommits.org/zh-hans/) 自动生成。
+
+完整流程、分支保护配置与排障见 [`docs/dev/10-ci-cd.md`](docs/dev/10-ci-cd.md)。
+
 ---
 
 ## 9. 安全边界
@@ -295,3 +308,4 @@ Electron 41.2.0 · TypeScript 5.9 · React 19 · Vite 7 · electron-vite 6 · zu
 | [07-packaging.md](docs/dev/07-packaging.md) | electron-builder、图标、签名、镜像、CI、选型对比 |
 | [08-extending.md](docs/dev/08-extending.md) | 加后端 / 加工具 / 换供应商 / 迁移目录结构 |
 | [09-decisions.md](docs/dev/09-decisions.md) | 设计决策（ADR）与 FAQ |
+| [10-ci-cd.md](docs/dev/10-ci-cd.md) | 分支模型、CI、分支保护、tag 自动发布、CHANGELOG 生成 |

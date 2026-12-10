@@ -24,6 +24,9 @@
     "package": "pnpm build && electron-builder --dir",
     "dist": "pnpm build && electron-builder",
     "dist:win": "pnpm build && electron-builder --win",
+    "changelog": "node scripts/changelog.mjs --write",
+    "changelog:check": "node scripts/changelog.mjs --check",
+    "release": "node scripts/release.mjs",
     "cdp": "node scripts/cdp.mjs"
   },
   "dependencies": {},
