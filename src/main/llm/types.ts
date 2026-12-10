@@ -32,10 +32,18 @@ export interface ToolDefinition {
   }
 }
 
+/** Token accounting reported by the provider (absent on most gateways). */
+export interface TokenUsage {
+  promptTokens: number
+  completionTokens: number
+}
+
 export interface ChatResult {
   content: string
   toolCalls: ToolCallRequest[]
   finishReason: string | null
+  /** Present only when the provider reported `usage`; see `TurnBudget`. */
+  usage: TokenUsage | null
 }
 
 /** A tool call requested by the model, already de-streamed. */

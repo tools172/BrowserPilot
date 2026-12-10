@@ -8,6 +8,12 @@ const CLEAR_LABELS: Record<BrowserDataScope, string> = {
   all: '已清空全部站点数据（缓存、Cookie、本地存储）'
 }
 
+/** Number input → non-negative integer; empty or invalid becomes 0 (= 不限). */
+function toCount(raw: string): number {
+  const value = Number(raw)
+  return Number.isFinite(value) && value > 0 ? Math.round(value) : 0
+}
+
 export function SettingsDialog() {
   const open = useAppStore((state) => state.settingsOpen)
   const settings = useAppStore((state) => state.settings)
@@ -40,6 +46,9 @@ export function SettingsDialog() {
 
   const patchBrowser = (patch: Partial<AppSettings['browser']>): void =>
     setDraft({ ...draft, browser: { ...draft.browser, ...patch } })
+
+  const patchAgent = (patch: Partial<AppSettings['agent']>): void =>
+    setDraft({ ...draft, agent: { ...draft.agent, ...patch } })
 
   const testConnection = async (): Promise<void> => {
     setProbing(true)
@@ -162,6 +171,47 @@ export function SettingsDialog() {
                 </span>
               )}
             </div>
+          </section>
+
+          <section className="field-group">
+            <h3>Agent 单轮预算</h3>
+            <div className="field-row">
+              <label className="field">
+                <span>Token 预算</span>
+                <input
+                  type="number"
+                  min="0"
+                  step="100000"
+                  value={draft.agent.maxTokens}
+                  onChange={(event) => patchAgent({ maxTokens: toCount(event.target.value) })}
+                />
+              </label>
+              <label className="field">
+                <span>时长（分钟）</span>
+                <input
+                  type="number"
+                  min="0"
+                  step="1"
+                  value={Math.round(draft.agent.maxDurationMs / 60_000)}
+                  onChange={(event) => patchAgent({ maxDurationMs: toCount(event.target.value) * 60_000 })}
+                />
+              </label>
+              <label className="field">
+                <span>步数兜底</span>
+                <input
+                  type="number"
+                  min="0"
+                  step="50"
+                  value={draft.agent.maxSteps}
+                  onChange={(event) => patchAgent({ maxSteps: toCount(event.target.value) })}
+                />
+              </label>
+            </div>
+            <p className="field-hint">
+              一条用户消息算一轮，共享这三份预算：任一用尽就停下并说明停在哪个上限，发下一条消息后重新计数。0 表示不限。
+              token 数是按文本估算的（中文约 0.6 token/字），用于控制成本与上下文，不是账单；步数兜底默认
+              400，用来防死循环。
+            </p>
           </section>
 
           <section className="field-group">

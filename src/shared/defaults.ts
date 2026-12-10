@@ -1,4 +1,4 @@
-import type { AppSettings } from './types'
+import type { AgentBudget, AppSettings } from './types'
 
 export const DEFAULT_HOME_URL = 'https://www.baidu.com'
 
@@ -8,6 +8,26 @@ export const DEFAULT_HOME_URL = 'https://www.baidu.com'
  * so clearing site data here can never touch the UI itself.
  */
 export const BROWSER_PARTITION = 'persist:agent-browser'
+
+/**
+ * Per-turn budget of the agent loop (see `AgentRunner`).
+ *
+ * Replaces the old hard cap of 40 steps: a turn now runs until the answer is
+ * done or until it runs out of tokens/time (`maxSteps` stays as a loop guard).
+ * Token counts are estimated from the text actually sent/received, so they are
+ * approximate — good enough to bound cost, not a bill.
+ *
+ * `maxTokens` counts every request of the turn, and each request replays the
+ * whole history, so real spend grows roughly with the square of the step count:
+ * ~3M buys about 55 browser steps, ~30M about 170–180.
+ */
+export const DEFAULT_AGENT_BUDGET: AgentBudget = {
+  /** ~1M-context models: roughly 150–180 tool steps of a browser task. */
+  maxTokens: 30_000_000,
+  /** Kept above the token budget's typical runtime so tokens bind first. */
+  maxDurationMs: 20 * 60_000,
+  maxSteps: 400
+}
 
 export const DEFAULT_SETTINGS: AppSettings = {
   llm: {
@@ -24,11 +44,9 @@ export const DEFAULT_SETTINGS: AppSettings = {
   browser: {
     backend: 'webview',
     homeUrl: DEFAULT_HOME_URL
-  }
+  },
+  agent: DEFAULT_AGENT_BUDGET
 }
-
-/** Hard cap on tool-calling iterations inside a single user turn. */
-export const MAX_AGENT_STEPS = 24
 
 /** Max characters returned by the page reading tools. */
 export const MAX_PAGE_TEXT = 12_000
