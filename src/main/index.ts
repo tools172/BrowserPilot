@@ -45,6 +45,10 @@ class Application {
       tools: this.tools,
       emit: (event) => this.sendToRenderer(IPC.chat.event, event)
     })
+    // User-picked files are an app event: resume the agent without an extra message.
+    this.browser.onUserFileChosen(({ tabId, files }) => {
+      this.runner.notifyUserFileChosen(tabId, files)
+    })
   }
 
   async start(): Promise<void> {

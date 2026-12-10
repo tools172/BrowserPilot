@@ -1,4 +1,3 @@
-import { MAX_AGENT_STEPS } from '@shared/defaults'
 import type { AgentStatus, ChatMessage, ChatStreamEvent, Session } from '@shared/types'
 import type { BrowserService } from '../browser/BrowserService'
 import type { SettingsStore } from '../config/SettingsStore'
@@ -8,6 +7,7 @@ import type { SessionStore } from '../sessions/SessionStore'
 import { newId } from '../util/ids'
 import { buildSystemPrompt } from './systemPrompt'
 import type { ToolRegistry } from './tools/ToolRegistry'
+import { TurnBudget } from './TurnBudget'
 
 export interface AgentRunnerDeps {
   settings: SettingsStore
@@ -19,7 +19,8 @@ export interface AgentRunnerDeps {
 
 /**
  * The agent loop: stream a completion, execute any requested tools, feed the
- * results back, repeat until the model stops asking for tools.
+ * results back, repeat until the model stops asking for tools — or until the
+ * turn's budget (tokens / wall clock / step guard) is exhausted.
  *
  * All I/O stays in the main process (API key, sessions, browser control); the
  * renderer only consumes `ChatStreamEvent`s.
@@ -27,6 +28,8 @@ export interface AgentRunnerDeps {
 export class AgentRunner {
   private readonly controllers = new Map<string, AbortController>()
   private readonly active = new Set<string>()
+  /** Most recent session that sent a turn; used for browser-side app events. */
+  private lastSessionId: string | null = null
 
   constructor(private readonly deps: AgentRunnerDeps) {}
 
@@ -38,11 +41,38 @@ export class AgentRunner {
     this.controllers.get(sessionId)?.abort()
   }
 
+  /**
+   * The user picked a file in the app-owned dialog while no turn was running.
+   * Start a turn on the last active session so the agent learns about it instead
+   * of waiting for the user to type "done".
+   */
+  notifyUserFileChosen(tabId: string, files: string[]): void {
+    if (files.length === 0 || this.active.size > 0) return
+    const sessionId = this.lastSessionId
+    if (!sessionId || !this.deps.sessions.get(sessionId)) return
+
+    const list = files.map((file) => `- ${file}`).join('\n')
+    const text = [
+      '[应用事件] 用户已在应用的文件选择框中选择文件，并已自动附加到网页的文件输入框。',
+      `标签页：${tabId}`,
+      `文件：\n${list}`,
+      '',
+      '请继续完成之前的任务：先用 browser_state / browser_snapshot 确认页面已经显示文件预览或文件名，再继续下一步；不要重复点击上传按钮。'
+    ].join('\n')
+
+    try {
+      this.send(sessionId, text)
+    } catch {
+      /* a turn raced in; its own observations will see the file */
+    }
+  }
+
   /** Starts a turn; streaming progress is delivered through `emit`. */
   send(sessionId: string, text: string): void {
     if (this.active.has(sessionId)) throw new Error('this conversation is already generating a reply')
     if (!this.deps.sessions.get(sessionId)) throw new Error(`unknown session: ${sessionId}`)
 
+    this.lastSessionId = sessionId
     const controller = new AbortController()
     this.active.add(sessionId)
     this.controllers.set(sessionId, controller)
@@ -60,7 +90,10 @@ export class AgentRunner {
     const session = this.deps.sessions.get(sessionId)
     if (!session) return
 
-    const client = new OpenAiCompatibleClient(this.deps.settings.get().llm)
+    const settings = this.deps.settings.get()
+    const client = new OpenAiCompatibleClient(settings.llm)
+    // A user message starts a fresh budget: tokens, wall clock and a step guard.
+    const budget = new TurnBudget(settings.agent)
 
     const userMessage: ChatMessage = {
       id: newId('msg'),
@@ -75,10 +108,16 @@ export class AgentRunner {
     if (title) this.deps.emit({ type: 'session-title', sessionId, title })
 
     try {
-      for (let step = 0; step < MAX_AGENT_STEPS; step += 1) {
+      for (;;) {
+        const exhausted = budget.exhausted()
+        if (exhausted) {
+          this.appendSystemNote(sessionId, budget.describeStop(exhausted))
+          return
+        }
         if (signal.aborted) throw new AbortError()
 
-        this.status(sessionId, 'thinking', step === 0 ? '正在思考…' : '正在分析工具结果…')
+        budget.beginStep()
+        this.status(sessionId, 'thinking', budget.step === 1 ? '正在思考…' : '正在分析工具结果…')
 
         const assistant: ChatMessage = {
           id: newId('msg'),
@@ -88,14 +127,16 @@ export class AgentRunner {
         }
         this.deps.emit({ type: 'message', sessionId, message: assistant })
 
+        const wire = this.buildMessages(session)
         const result = await client.streamChat({
-          messages: this.buildMessages(session),
+          messages: wire,
           tools: this.deps.tools.definitions(),
           signal,
           onText: (delta) => {
             this.deps.emit({ type: 'delta', sessionId, messageId: assistant.id, text: delta })
           }
         })
+        budget.recordExchange(wire, result)
 
         const toolCalls = result.toolCalls
         assistant.content = result.content
@@ -115,8 +156,12 @@ export class AgentRunner {
         for (const call of toolCalls) {
           if (signal.aborted) throw new AbortError()
 
-          this.status(sessionId, 'tools', `调用 ${call.name}`)
-          const outcome = await this.deps.tools.invoke(call.name, call.arguments)
+          this.status(
+            sessionId,
+            'tools',
+            call.name === 'browser_file_choose' ? '等待用户选择文件…' : `调用 ${call.name}`
+          )
+          const outcome = await this.deps.tools.invoke(call.name, call.arguments, { signal })
 
           const toolMessage: ChatMessage = {
             id: newId('msg'),
@@ -131,8 +176,6 @@ export class AgentRunner {
           this.deps.emit({ type: 'message', sessionId, message: toolMessage })
         }
       }
-
-      this.appendSystemNote(sessionId, '已达到单轮工具调用上限，先停在这里。需要继续请再发一条消息。')
     } catch (error) {
       if (isAbortError(error)) {
         this.appendSystemNote(sessionId, '（已停止生成）')

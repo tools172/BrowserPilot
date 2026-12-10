@@ -1,5 +1,5 @@
 import type { LlmProbeResult, LlmSettings } from '@shared/types'
-import type { ChatResult, StreamChatOptions, ToolCallRequest } from './types'
+import type { ChatResult, StreamChatOptions, TokenUsage, ToolCallRequest } from './types'
 import { llmFetch } from './httpTransport'
 
 interface DeltaToolCall {
@@ -14,6 +14,8 @@ interface CompletionChunk {
     message?: { content?: string | null; tool_calls?: DeltaToolCall[] }
     finish_reason?: string | null
   }>
+  /** Sent by some OpenAI-compatible gateways (and by DeepSeek with `include_usage`). */
+  usage?: { prompt_tokens?: number; completion_tokens?: number }
   error?: { message?: string }
 }
 
@@ -113,6 +115,7 @@ export class OpenAiCompatibleClient {
     let buffer = ''
     let content = ''
     let finishReason: string | null = null
+    let usage: TokenUsage | null = null
 
     try {
       for (;;) {
@@ -136,6 +139,8 @@ export class OpenAiCompatibleClient {
           const chunk = safeParse<CompletionChunk>(payload)
           if (!chunk) continue
           if (chunk.error?.message) throw new Error(chunk.error.message)
+          // Usage often arrives in a chunk without choices — read it first.
+          usage = readUsage(chunk) ?? usage
 
           const choice = chunk.choices?.[0]
           if (!choice) continue
@@ -154,7 +159,7 @@ export class OpenAiCompatibleClient {
       reader.releaseLock()
     }
 
-    return { content, toolCalls: accumulator.result(), finishReason }
+    return { content, toolCalls: accumulator.result(), finishReason, usage }
   }
 }
 
@@ -195,8 +200,20 @@ function parseCompletion(body: unknown, onText?: (delta: string) => void): ChatR
   return {
     content,
     toolCalls: accumulator.result(),
-    finishReason: choice?.finish_reason ?? null
+    finishReason: choice?.finish_reason ?? null,
+    usage: readUsage(chunk)
   }
+}
+
+/** Normalises a provider `usage` object; null when it is missing or empty. */
+function readUsage(chunk: CompletionChunk): TokenUsage | null {
+  const usage = chunk.usage
+  if (!usage) return null
+  const prompt = Number(usage.prompt_tokens ?? 0)
+  const completion = Number(usage.completion_tokens ?? 0)
+  if (!Number.isFinite(prompt) || !Number.isFinite(completion)) return null
+  if (prompt <= 0 && completion <= 0) return null
+  return { promptTokens: prompt, completionTokens: completion }
 }
 
 async function describeHttpError(response: Response): Promise<string> {

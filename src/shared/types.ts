@@ -195,9 +195,28 @@ export interface BrowserSettings {
   homeUrl: string
 }
 
+/**
+ * Per-turn budget of the agent loop. One user message starts a fresh budget;
+ * the turn stops as soon as any of these is exhausted, and the chat gets a
+ * system note telling the user which limit was hit. `0` disables a limit.
+ *
+ * `maxSteps` is a last-resort loop guard: a model that keeps calling tools
+ * without spending tokens (or with a disabled token budget) would otherwise
+ * never stop.
+ */
+export interface AgentBudget {
+  /** Estimated tokens (prompt + completion) one turn may consume. */
+  maxTokens: number
+  /** Wall-clock time one turn may run, in milliseconds. */
+  maxDurationMs: number
+  /** Hard cap on model round-trips inside one turn. */
+  maxSteps: number
+}
+
 export interface AppSettings {
   llm: LlmSettings
   browser: BrowserSettings
+  agent: AgentBudget
 }
 
 export interface LlmProbeResult {
