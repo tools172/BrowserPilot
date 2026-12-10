@@ -160,6 +160,11 @@ export function SettingsDialog() {
               <p>
                 版本 {info.version} · Electron {info.electron} · {info.platform}
               </p>
+              {info.cdpPort !== null && (
+                <p>
+                  调试端口 {info.cdpPort}（CDP，可用 <code>pnpm cdp list</code> 查看目标）
+                </p>
+              )}
               <p className="config-path">配置文件：{info.configPath}</p>
             </section>
           )}

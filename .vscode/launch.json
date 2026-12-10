@@ -10,14 +10,7 @@
       "windows": {
         "runtimeExecutable": "${workspaceFolder}/node_modules/.bin/electron-vite.cmd"
       },
-      "runtimeArgs": [
-        "dev",
-        "--watch",
-        "--sourcemap",
-        "--inspect=5858",
-        "--remoteDebuggingPort",
-        "9223"
-      ],
+      "runtimeArgs": ["dev", "--watch", "--sourcemap", "--inspect=5858"],
       "env": {
         "ELECTRON_RUN_AS_NODE": null
       },
@@ -34,10 +27,10 @@
       "skipFiles": ["<node_internals>/**", "**/node_modules/**"]
     },
     {
-      "name": "Electron: Renderer (attach 9223)",
+      "name": "Electron: Renderer (attach 9333)",
       "type": "chrome",
       "request": "attach",
-      "port": 9223,
+      "port": 9333,
       "timeout": 20000,
       "webRoot": "${workspaceFolder}/src/renderer"
     },
@@ -65,7 +58,7 @@
       "configurations": [
         "Electron: Dev (main + renderer)",
         "Electron: Main (attach 5858)",
-        "Electron: Renderer (attach 9223)"
+        "Electron: Renderer (attach 9333)"
       ],
       "stopAll": true
     }

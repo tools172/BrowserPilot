@@ -1,0 +1,51 @@
+appId: com.example.myagentapp
+productName: BrowserPilot
+copyright: Copyright © 2026 BrowserPilot
+
+directories:
+  output: release
+  buildResources: build
+
+# 只打包运行期需要的东西：编译产物 + package.json。
+files:
+  - out/**/*
+  - package.json
+  - '!**/*.map'
+  - '!**/*.ts'
+
+asar: true
+# 纯 JS 依赖，无需 rebuild 原生模块。
+npmRebuild: false
+
+win:
+  icon: build/icon.ico
+  target:
+    - target: nsis
+      arch:
+        - x64
+  artifactName: ${productName}-${version}-${arch}-setup.${ext}
+
+nsis:
+  oneClick: false
+  perMachine: false
+  allowElevation: true
+  allowToChangeInstallationDirectory: true
+  createDesktopShortcut: true
+  createStartMenuShortcut: true
+  shortcutName: BrowserPilot
+  uninstallDisplayName: BrowserPilot ${version}
+  deleteAppDataOnUninstall: false
+
+mac:
+  icon: build/icon.png
+  category: public.app-category.productivity
+  target:
+    - dmg
+  artifactName: ${productName}-${version}-${arch}.${ext}
+
+linux:
+  icon: build/icon.png
+  category: Utility
+  target:
+    - AppImage
+  artifactName: ${productName}-${version}-${arch}.${ext}

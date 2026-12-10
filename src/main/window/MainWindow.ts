@@ -22,7 +22,7 @@ export class MainWindow {
       show: false,
       backgroundColor: nativeTheme.shouldUseDarkColors ? '#0e1116' : '#f5f6f8',
       autoHideMenuBar: true,
-      title: 'MyAgentApp',
+      title: 'BrowserPilot',
       webPreferences: {
         preload: join(__dirname, '../preload/index.js'),
         sandbox: false,

@@ -4,6 +4,7 @@ import { AgentRunner } from './agent/AgentRunner'
 import { BrowserToolkit } from './agent/tools/BrowserToolkit'
 import { ToolRegistry } from './agent/tools/ToolRegistry'
 import { BrowserService } from './browser/BrowserService'
+import { enableCdp } from './config/cdp'
 import { SettingsStore } from './config/SettingsStore'
 import { registerIpcHandlers } from './ipc/registerIpcHandlers'
 import { applySecurityPolicies } from './security'
@@ -21,8 +22,13 @@ class Application {
   private readonly browser = new BrowserService(this.settings)
   private readonly tools = new ToolRegistry()
   private readonly runner: AgentRunner
+  private readonly cdpPort: number | null
 
   constructor() {
+    // Must run before `app.ready`; exposes http://127.0.0.1:9333/json/list.
+    this.cdpPort = enableCdp()
+    if (this.cdpPort) console.log(`[cdp] DevTools Protocol listening on 127.0.0.1:${this.cdpPort}`)
+
     this.tools.register(...new BrowserToolkit(this.browser).tools())
     this.runner = new AgentRunner({
       settings: this.settings,
@@ -51,6 +57,7 @@ class Application {
       sessions: this.sessions,
       browser: this.browser,
       runner: this.runner,
+      cdpPort: this.cdpPort,
       getWindow: () => this.mainWindow.current
     })
 
@@ -68,10 +75,6 @@ class Application {
     const contents = this.mainWindow.webContents
     if (contents && !contents.isDestroyed()) contents.send(channel, payload)
   }
-}
-
-if (process.env['REMOTE_DEBUGGING_PORT']) {
-  app.commandLine.appendSwitch('remote-debugging-port', process.env['REMOTE_DEBUGGING_PORT'])
 }
 
 const singleInstance = app.requestSingleInstanceLock()

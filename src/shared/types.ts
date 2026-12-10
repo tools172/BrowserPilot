@@ -156,6 +156,8 @@ export interface AppInfo {
   electron: string
   platform: string
   configPath: string
+  /** Chrome DevTools Protocol port, or null when the endpoint is disabled. */
+  cdpPort: number | null
 }
 
 export interface BackendOption {
