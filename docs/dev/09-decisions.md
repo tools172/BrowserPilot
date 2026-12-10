@@ -140,7 +140,7 @@ URL 不被允许（只放行 http/https）、页面加载超时、标签被并�
 的对应关系改成"每窗口一套"，改动集中在 `Application` 与 `BrowserService`。
 
 **Q5：会话/设置存在哪？怎么清空？**
-`userData` 目录：开发态 `%APPDATA%\my-agent-app`，打包后 `%APPDATA%\BrowserPilot`。
+`userData` 目录：开发态与安装版都是 `%APPDATA%\BrowserPilot`（由 `package.json` 的 `productName` 决定）。
 设置面板"关于"里会显示完整路径。删目录即重置；卸载时 `deleteAppDataOnUninstall: false`，所以卸载不会删。
 
 **Q6：不填 API Key 能用吗？**
@@ -161,7 +161,7 @@ Electron 自带整个 Chromium。`app.asar` 只有 335KB，剩下都是运行时
 
 **Q9.5：为什么我重装后模型配置没了？重装会清空吗？**
 不会。配置在 `userData`，卸载器不删（`deleteAppDataOnUninstall: false`，已实测）；开发态与安装版还是同一个目录。
-真正会清空它的只有两件事：手动删了 `%APPDATA%\my-agent-app`，或用了清理工具。
+真正会清空它的只有两件事：手动删了 `%APPDATA%\BrowserPilot`，或用了清理工具。
 现在的兜底：每次保存写一份 `settings.json.bak`，启动时主文件缺失会自动还原；启动日志会打印真实路径。
 **Q10：可以让 Agent 并行操作多个标签页吗？**
 工具调用是串行执行的（`for` 循环 await），但模型可以在一步里请求多个工具调用，

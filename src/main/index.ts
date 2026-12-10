@@ -14,7 +14,7 @@ import { SessionStore } from './sessions/SessionStore'
 import { MainWindow } from './window/MainWindow'
 
 // 必须在任何 Store 构造之前执行：`MY_AGENT_USER_DATA` 可以把整个 profile 指到临时目录。
-const userDataDir = configureUserData()
+const userData = configureUserData()
 
 /**
  * Composition root: builds the object graph once, wires the layers together and
@@ -45,7 +45,7 @@ class Application {
   }
 
   async start(): Promise<void> {
-    app.setAppUserModelId('com.example.myagentapp')
+    app.setAppUserModelId('com.browserpilot.app')
     applySecurityPolicies()
 
     await app.whenReady()
@@ -55,8 +55,11 @@ class Application {
     await this.sessions.load()
     await this.browser.start(window)
 
-    console.log(`[config] userData = ${userDataDir}`)
+    console.log(`[config] userData = ${userData.dir}`)
     console.log(`[config] settings = ${this.settings.path}`)
+    if (userData.migrated.length > 0) {
+      console.log(`[config] 已从旧 profile 迁移：${userData.migrated.join(', ')}`)
+    }
     console.log(`[llm] transport = ${resolveTransportKind()} (LLM_TRANSPORT 可切换)`)
 
     this.browser.subscribe((state) => this.sendToRenderer(IPC.browser.state, state))

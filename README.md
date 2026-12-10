@@ -1,4 +1,4 @@
-# MyAgentApp · BrowserPilot
+# BrowserPilot
 
 一个 **Electron + TypeScript + React** 桌面应用：左边是会话，中间是对话，右边是一个可被 AI 智能体操控的**内嵌浏览器**。
 你用自然语言下达任务，智能体通过工具在右侧浏览器里打开网页、点击、输入、翻页，并把结果整理回来。
@@ -241,9 +241,11 @@ $env:ELECTRON_BUILDER_BINARIES_MIRROR="https://npmmirror.com/mirrors/electron-bu
 - 页面自动化不跨 `<iframe>`、不进 Shadow DOM；部分"伪按钮"（0 尺寸元素）会被快照过滤。
 - `WebContentsView` 后端为实验实现：原生视图覆盖渲染层，窗口缩放瞬间可能有一帧错位。
 - 暂未实现：页面截图（多模态输入）、下载管理、会话导出 / 搜索、自动更新。
-- `sessions.json` / `settings.json` 存于 Electron `userData` 目录（设置面板底部会显示完整路径）。
+- `sessions.json` / `settings.json` 存于 Electron `userData` 目录 `%APPDATA%\BrowserPilot`（设置面板底部会显示完整路径）。
   **卸载/重装不会删除它们**；每次保存会额外写一份 `settings.json.bak`，主文件丢失时启动自动还原。
   需要干净 profile 做实验时用 `MY_AGENT_USER_DATA=<dir>`，不要删真实目录。
+- 项目曾用名 `my-agent-app`：升级到当前版本后首次启动，会自动把旧目录里的
+  `settings.json` / `settings.json.bak` / `sessions.json` 复制到 `%APPDATA%\BrowserPilot`（日志会打印迁移记录）。
 
 ---
 
