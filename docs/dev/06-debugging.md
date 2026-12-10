@@ -28,14 +28,23 @@ export function enableCdp(options = {}): number | null {
 
 ### 1.1 开关策略
 
-| 场景 | 默认 | 覆盖方式 |
+| 场景 | 是否开启 | 说明 |
 | --- | --- | --- |
-| 开发态（`pnpm dev` / `pnpm start`，未打包） | **开**，9333 | `CDP_PORT=9334 pnpm dev` |
-| 打包后（安装版） | **关** | `CDP_PORT=9333 BrowserPilot.exe` 显式开启 |
-| 想彻底关掉（开发态） | — | 把 `CDP_PORT` 设成非数字，例如 `CDP_PORT=off` |
+| 开发态（`pnpm dev` / `pnpm start` / `electron .`，未打包） | **开**，9333 | 可用 `CDP_PORT=9334` 换端口，`CDP_PORT=off` 关闭 |
+| 打包后（安装版 / `pnpm package` 产物） | **关，且无法开启** | 环境变量也不生效 |
 
-设计理由：CDP 意味着**本机任何进程都能控制这个 App**（读取页面、执行 JS）。
-开发期它是生产力工具，生产期它是攻击面，所以默认只在未打包时打开。
+设计理由：CDP 意味着**本机任何进程都能控制这个 App**（读取页面、执行 JS、甚至代填表单）。
+开发期它是生产力工具，生产期它是攻击面，所以发布版直接硬关闭——
+判断依据只有 `app.isPackaged`，不读任何环境变量，避免"打包时随手设了个 CDP_PORT 就漏出去了"。
+
+要在发布产物上排查问题，两条路：
+
+```bash
+# 1) 用未打包的 electron 跑同一份 out/（= 开发态，CDP 可用）
+node_modules/.bin/electron .
+
+# 2) 临时改 src/main/config/cdp.ts 重新打包（只在本机验证，不要提交）
+```
 
 设置面板 → 关于 里会显示当前实际端口，方便确认"到底开没开"。
 
@@ -173,9 +182,10 @@ Remove-Item "$env:APPDATA\BrowserPilot" -Recurse -Force     # 打包后（produc
 `src/renderer/index.html` 的 meta CSP 限制 `script-src 'self'`、`img-src 'self' data: https:`。
 如果你新增了远程字体/图标，需要同步放行，否则控制台会报 `Refused to load ...`。
 
-### 6.5 生产环境不要随手开 CDP
+### 6.5 发布版没有 CDP 是"设计如此"，不是 bug
 
-打包版默认关闭是有意的。要开就显式传 `CDP_PORT`，并在用完后关掉——开启期间本机任何程序都能读你的页面和会话。
+打包后 9333 一定连不上，即使显式设了 `CDP_PORT`——发布版是硬关闭的。
+如果误以为"打包版也能 CDP 调试"而去连，会得到 `Connection refused`，别去改端口，改法见 1.1 节的两条路。
 
 ## 7. 排错决策表
 

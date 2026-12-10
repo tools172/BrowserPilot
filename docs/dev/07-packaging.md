@@ -154,21 +154,25 @@ pnpm dist
 
 ## 9. 打包后的验证清单
 
-```bash
-# 1. 能启动（用干净 userData，避免单实例锁干扰）
+> 发布版**没有 CDP**（见 `09-decisions.md` ADR-8），所以打包产物不能用 `pnpm cdp` 检查。
+> 想用 CDP 验证，跑未打包形态：`node_modules/.bin/electron .`（同一份 `out/`，属于开发态）。
+
+```powershell
+# 1. 能启动（用干净 userData，避免上次强杀留下的单实例锁）
 Remove-Item "$env:APPDATA\BrowserPilot" -Recurse -Force -ErrorAction SilentlyContinue
-$env:CDP_PORT="9333"
 Start-Process release\win-unpacked\BrowserPilot.exe
+Start-Sleep -Seconds 8
+Get-Process BrowserPilot                       # 应该活着
 
-# 2. UI 起来了
-pnpm cdp list
+# 2. 安全回归：发布版不得暴露调试端口
+Get-NetTCPConnection -LocalPort 9333 -State Listen -ErrorAction SilentlyContinue   # 期望：空
+# 即使显式设置环境变量也必须打不开：
+$env:CDP_PORT="9333"; Start-Process release\win-unpacked\BrowserPilot.exe          # 仍然不监听
 
-# 3. 内嵌浏览器也在
-pnpm cdp eval "document.querySelector('.browser-status-meta').textContent"
-
-# 4. 安装包能装
+# 3. 安装包能装、装完能起
 release\BrowserPilot-0.1.0-x64-setup.exe
 ```
 
 第 1 步的"干净 userData"很重要——如果上一次是强杀的，会残留单实例锁，导致**双击没反应**。
 这是本地验证时最常见的假故障（详见 `06-debugging.md` 6.1）。
+
