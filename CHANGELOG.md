@@ -7,6 +7,12 @@
 
 ## [Unreleased]
 
+_暂无未发布变更。_
+
+## [0.2.1] - 2026-12-11
+
+[对比 v0.2.0...v0.2.1](https://github.com/tools172/BrowserPilot/compare/v0.2.0...v0.2.1)
+
 ### 构建
 
 - **release**: name installers by platform and stop publishing updater metadata ([471de05](https://github.com/tools172/BrowserPilot/commit/471de05eb6cb95e3ea3b958cbe270d98e98f461f))
