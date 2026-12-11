@@ -45,6 +45,7 @@ Electron 有三个执行环境，本项目的职责划分非常明确：
 │   ├─ SettingsStore      settings.json                        │
 │   ├─ SessionStore       sessions/<id>.json                   │
 │   ├─ DownloadService    系统"下载"目录 + 下载图标/浮层      │
+│   ├─ UpdateService      update.json + GitHub Release 检查     │
 │   ├─ BrowserService ──► IBrowserBackend ──► WebviewBackend   │
 │   │                                    └─► WebContentsView   │
 │   ├─ ToolRegistry ◄── BrowserToolkit（21 个工具）             │
@@ -75,6 +76,10 @@ src/
 │   │   └── cdp.ts              # 9333 调试端口开关
 │   ├── sessions/SessionStore.ts# 会话内存索引 + 400ms 防抖落盘（一会话一文件）
 │   ├── downloads/DownloadService.ts # 下载跟踪：will-download → 下载图标/浮层
+│   ├── update/                 # 版本检查：GitHub Release API + SemVer + 更新包下载
+│   │   ├── UpdateService.ts    # 状态机：available / ignored / later / downloading
+│   │   ├── github.ts           # /releases/latest 请求 + 按平台挑安装包
+│   │   └── version.ts          # 手写 SemVer 比较（无第三方依赖）
 │   ├── llm/
 │   │   ├── types.ts            # OpenAI wire 类型
 │   │   └── OpenAiCompatibleClient.ts # SSE 流式 + tool_calls 重组 + abort + probe
@@ -107,6 +112,7 @@ src/
         ├── components/
         │   ├── Sidebar.tsx / ChatPanel.tsx / Composer.tsx
         │   ├── MessageItem.tsx / ToolCallBlock.tsx / SettingsDialog.tsx
+        │   ├── UpdateDialog.tsx  # 新版本提示：下载 / 以后再说 / 不再提示
         │   ├── BrowserPanel.tsx
         │   └── browser/{TabStrip,BrowserToolbar,WebviewHost,StatusBar}.tsx
         ├── utils/format.ts

@@ -9,7 +9,8 @@ import type {
   ChatMessage,
   ChatStreamEvent,
   DownloadInfo,
-  SessionSummary
+  SessionSummary,
+  UpdateState
 } from '@shared/types'
 import { loadLayoutPrefs, saveLayoutPrefs } from './layout'
 
@@ -40,6 +41,8 @@ interface AppStore {
   browser: BrowserState
   /** Files the embedded browser is downloading / has downloaded. */
   downloads: DownloadInfo[]
+  /** 版本检查状态（主进程推送的只读镜像）。 */
+  update: UpdateState | null
   settingsOpen: boolean
 
   /** 左侧会话栏是否折叠成窄条。 */
@@ -86,6 +89,16 @@ interface AppStore {
   saveAsDownload(id: string): Promise<void>
   openDownloadsFolder(): void
   handleChatEvent(event: ChatStreamEvent): void
+
+  checkForUpdates(): Promise<void>
+  downloadUpdate(): Promise<void>
+  cancelUpdateDownload(): void
+  dismissUpdate(): void
+  ignoreUpdate(): Promise<void>
+  resetUpdateIgnore(): Promise<void>
+  openUpdateRelease(): void
+  /** 返回 null 表示已成功交给系统启动，否则是错误信息。 */
+  installUpdate(): Promise<string | null>
 }
 
 export const useAppStore = create<AppStore>()((set, get) => ({
@@ -104,6 +117,7 @@ export const useAppStore = create<AppStore>()((set, get) => ({
 
   browser: EMPTY_BROWSER,
   downloads: [],
+  update: null,
   settingsOpen: false,
 
   sidebarCollapsed: false,
@@ -115,20 +129,22 @@ export const useAppStore = create<AppStore>()((set, get) => ({
   async init() {
     if (get().ready) return
 
-    const [settings, sessions, browser, backends, info, downloads] = await Promise.all([
+    const [settings, sessions, browser, backends, info, downloads, update] = await Promise.all([
       window.api.settings.get(),
       window.api.sessions.list(),
       window.api.browser.getState(),
       window.api.browser.availableBackends(),
       window.api.app.info(),
-      window.api.downloads.list()
+      window.api.downloads.list(),
+      window.api.update.getState()
     ])
 
     window.api.chat.onEvent((event) => get().handleChatEvent(event))
     window.api.browser.onState((state) => set({ browser: state }))
     window.api.downloads.onChanged((items) => set({ downloads: items }))
+    window.api.update.onState((state) => set({ update: state }))
 
-    set({ settings, sessions, browser, downloads, backends, info, ready: true })
+    set({ settings, sessions, browser, downloads, update, backends, info, ready: true })
 
     if (sessions.length > 0) await get().openSession(sessions[0].id)
     else await get().newSession()
@@ -342,5 +358,71 @@ export const useAppStore = create<AppStore>()((set, get) => ({
         void get().refreshSessions()
         break
     }
+  },
+
+  async checkForUpdates() {
+    try {
+      set({ update: await window.api.update.check() })
+    } catch (error) {
+      set({ error: describeError(error) })
+    }
+  },
+
+  async downloadUpdate() {
+    try {
+      set({ update: await window.api.update.download() })
+    } catch (error) {
+      set({ error: describeError(error) })
+    }
+  },
+
+  cancelUpdateDownload() {
+    window.api.update.cancelDownload().catch((error: unknown) => {
+      set({ error: describeError(error) })
+    })
+  },
+
+  dismissUpdate() {
+    // 主进程把状态改成 later 后会推回来，弹窗随之隐藏。
+    window.api.update.later().catch(() => undefined)
+  },
+
+  async ignoreUpdate() {
+    try {
+      await window.api.update.ignore()
+    } catch (error) {
+      set({ error: describeError(error) })
+    }
+  },
+
+  async resetUpdateIgnore() {
+    try {
+      await window.api.update.resetIgnore()
+    } catch (error) {
+      set({ error: describeError(error) })
+    }
+  },
+
+  openUpdateRelease() {
+    window.api.update.openRelease().catch((error: unknown) => {
+      set({ error: describeError(error) })
+    })
+  },
+
+  async installUpdate() {
+    try {
+      await window.api.update.install()
+      return null
+    } catch (error) {
+      // 错误只在更新弹窗内展示，不额外弹应用级错误横幅。
+      return describeError(error)
+    }
   }
 }))
+
+function describeError(error: unknown): string {
+  const message = error instanceof Error ? error.message : String(error)
+  // Electron 的 IPC 调用失败会包一层 "Error invoking remote method 'x': Error: "，
+  // 对用户没有意义，展示前剥掉。
+  return message.replace(/^Error invoking remote method '[^']+': (?:Error: )?/, '')
+}

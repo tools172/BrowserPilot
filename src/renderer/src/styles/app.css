@@ -1779,6 +1779,30 @@ body.is-resizing .native-surface {
   color: var(--text);
 }
 
+/* 下载/校验中关闭按钮禁用，避免用户把进度弹窗直接关掉；此时可用左侧的最小化图标。 */
+.dialog-close:disabled {
+  color: var(--muted);
+  opacity: 0.35;
+  cursor: default;
+}
+
+.dialog-close:disabled:hover {
+  color: var(--muted);
+}
+
+.dialog-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.dialog-minimize {
+  font-size: 15px;
+  line-height: 1;
+  padding: 0 2px;
+  transform: translateY(-1px);
+}
+
 .dialog-body {
   padding: 16px 18px;
   overflow-y: auto;
@@ -1935,4 +1959,163 @@ body.is-resizing .native-surface {
 .primary-button:disabled {
   opacity: 0.6;
   cursor: default;
+}
+
+/* ---------------------------------------------------------------- update */
+
+/* 设置面板打开时用户点"检查更新"，更新提示要盖在设置之上。 */
+.update-overlay {
+  z-index: 45;
+}
+
+.update-dialog {
+  width: min(620px, 94vw);
+}
+
+.update-version {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 8px;
+  margin: 0;
+  font-size: 12.5px;
+  color: var(--muted);
+}
+
+.update-version-new {
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.update-arrow {
+  color: var(--muted);
+}
+
+.update-date {
+  margin-left: auto;
+  font-size: 11.5px;
+  color: #5f6a7a;
+}
+
+.update-notes {
+  max-height: 240px;
+  overflow: auto;
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: 8px;
+  border: 1px solid var(--border-soft);
+  background: var(--panel-soft);
+  color: var(--text-dim);
+  font-family: inherit;
+  font-size: 12px;
+  line-height: 1.65;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.update-link {
+  align-self: flex-start;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--accent);
+  font-size: 11.5px;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.update-link:hover {
+  color: #8fbcff;
+}
+
+.update-progress {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.update-progress-bar {
+  height: 6px;
+  border-radius: 999px;
+  background: var(--panel-strong);
+  overflow: hidden;
+}
+
+.update-progress-fill {
+  height: 100%;
+  border-radius: inherit;
+  background: var(--accent-strong);
+  transition: width 0.15s linear;
+}
+
+/* 服务器没给 Content-Length 时用一条来回滑动的进度条表示"进行中"。 */
+.update-progress-fill.is-indeterminate {
+  width: 35%;
+  animation: update-indeterminate 1.1s ease-in-out infinite;
+}
+
+@keyframes update-indeterminate {
+  0% {
+    transform: translateX(-100%);
+  }
+  100% {
+    transform: translateX(300%);
+  }
+}
+
+.update-dialog .dialog-footer .ghost-button:first-child {
+  margin-right: auto;
+}
+
+/* 下载中最小化后只剩右下角一条进度条；点击展开。 */
+.update-mini {
+  position: fixed;
+  right: 18px;
+  bottom: 32px;
+  z-index: 45;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  width: 260px;
+  padding: 9px 11px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: rgba(18, 22, 29, 0.96);
+  box-shadow: var(--shadow);
+  text-align: left;
+}
+
+.update-mini:hover {
+  border-color: #35485f;
+  background: var(--panel-strong);
+}
+
+.update-mini-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 11.5px;
+  color: var(--text-dim);
+}
+
+.update-mini-percent {
+  color: var(--accent);
+  font-variant-numeric: tabular-nums;
+}
+
+.update-mini-bar {
+  display: block;
+  height: 4px;
+  border-radius: 999px;
+  background: var(--panel-strong);
+  overflow: hidden;
+}
+
+.update-mini-fill {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--accent-strong);
+  transition: width 0.15s linear;
 }

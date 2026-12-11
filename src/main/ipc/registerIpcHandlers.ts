@@ -10,7 +10,8 @@ import type {
   ChooseFileResult,
   DownloadInfo,
   LlmSettings,
-  Rect
+  Rect,
+  UpdateState
 } from '@shared/types'
 import type { AgentRunner } from '../agent/AgentRunner'
 import type { BrowserService } from '../browser/BrowserService'
@@ -18,6 +19,7 @@ import type { SettingsStore } from '../config/SettingsStore'
 import type { DownloadService } from '../downloads/DownloadService'
 import { OpenAiCompatibleClient } from '../llm/OpenAiCompatibleClient'
 import type { SessionStore } from '../sessions/SessionStore'
+import type { UpdateService } from '../update/UpdateService'
 
 export interface IpcDependencies {
   settings: SettingsStore
@@ -25,6 +27,7 @@ export interface IpcDependencies {
   browser: BrowserService
   downloads: DownloadService
   runner: AgentRunner
+  updates: UpdateService
   cdpPort: number | null
   getWindow: () => BrowserWindow | null
 }
@@ -34,7 +37,7 @@ export interface IpcDependencies {
  * call comes from our own window, so a compromised webview cannot drive the app.
  */
 export function registerIpcHandlers(deps: IpcDependencies): void {
-  const { settings, sessions, browser, downloads, runner, cdpPort, getWindow } = deps
+  const { settings, sessions, browser, downloads, runner, updates, cdpPort, getWindow } = deps
 
   const trusted = (event: IpcMainInvokeEvent): boolean => {
     const window = getWindow()
@@ -141,6 +144,20 @@ export function registerIpcHandlers(deps: IpcDependencies): void {
   handle<void>(IPC.downloads.saveAs, async (id: string) => downloads.saveAs(id))
   handle<void>(IPC.downloads.openFolder, async () => downloads.openFolder())
   handle<void>(IPC.downloads.dismiss, async (id: string) => downloads.dismiss(id))
+
+  /* -------------------------------------------------------------- update -- */
+  handle<UpdateState>(IPC.update.getState, async () => updates.getState())
+  handle<UpdateState>(IPC.update.check, async () => updates.check({ manual: true }))
+  handle<UpdateState>(IPC.update.download, async () => {
+    await updates.download()
+    return updates.getState()
+  })
+  handle<void>(IPC.update.cancelDownload, async () => updates.cancelDownload())
+  handle<void>(IPC.update.later, async () => updates.later())
+  handle<void>(IPC.update.ignore, async () => updates.ignore())
+  handle<void>(IPC.update.resetIgnore, async () => updates.resetIgnore())
+  handle<void>(IPC.update.openRelease, async () => updates.openRelease())
+  handle<void>(IPC.update.install, async () => updates.install())
 
   ipcMain.on(IPC.browser.attach, (event, tabId: string, guestId: number) => {
     const window = getWindow()

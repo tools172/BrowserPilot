@@ -13,6 +13,7 @@ import { registerIpcHandlers } from './ipc/registerIpcHandlers'
 import { resolveTransportKind } from './llm/httpTransport'
 import { applySecurityPolicies, hardenBrowserSession } from './security'
 import { SessionStore } from './sessions/SessionStore'
+import { UpdateService } from './update/UpdateService'
 import { MainWindow } from './window/MainWindow'
 
 // 必须在任何 Store 构造之前执行：`MY_AGENT_USER_DATA` 可以把整个 profile 指到临时目录。
@@ -28,6 +29,7 @@ class Application {
   private readonly sessions = new SessionStore(userData.dir)
   private readonly downloads = new DownloadService()
   private readonly browser = new BrowserService(this.settings)
+  private readonly updates = new UpdateService(userData.dir)
   private readonly tools = new ToolRegistry()
   private readonly runner: AgentRunner
   private readonly cdpPort: number | null
@@ -62,6 +64,9 @@ class Application {
     hardenBrowserSession(browserSession)
     // 下载事件挂在浏览器分区上：webview 与 WebContentsView 共用同一个 session。
     this.downloads.attach(browserSession)
+    // 更新包复用同一个下载通道：进度会同时出现在工具栏的下载面板里。
+    // 必须排在 downloads.attach 之后，让 DownloadService 先决定保存路径。
+    this.updates.attach(browserSession)
 
     await this.settings.load()
     await this.sessions.load()
@@ -71,6 +76,7 @@ class Application {
     console.log(`[config] settings = ${this.settings.path}`)
     console.log(`[config] sessions = ${this.sessions.directory}`)
     console.log(`[config] web cache = ${userData.webCacheDir}`)
+    console.log(`[config] update state = ${this.updates.path}`)
     if (userData.migrated.length > 0) {
       console.log(`[config] 已从旧 profile 迁移：${userData.migrated.join(', ')}`)
     }
@@ -78,6 +84,7 @@ class Application {
 
     this.browser.subscribe((state) => this.sendToRenderer(IPC.browser.state, state))
     this.downloads.subscribe((items) => this.sendToRenderer(IPC.downloads.changed, items))
+    this.updates.subscribe((state) => this.sendToRenderer(IPC.update.changed, state))
 
     registerIpcHandlers({
       settings: this.settings,
@@ -85,9 +92,13 @@ class Application {
       browser: this.browser,
       downloads: this.downloads,
       runner: this.runner,
+      updates: this.updates,
       cdpPort: this.cdpPort,
       getWindow: () => this.mainWindow.current
     })
+
+    // 启动路径只等本地磁盘；网络检查由 UpdateService 延后异步发起。
+    void this.updates.startupCheck()
 
     app.on('activate', () => {
       if (BrowserWindow.getAllWindows().length === 0) this.mainWindow.create()

@@ -48,6 +48,15 @@
 - 内置 **CDP 调试端口 9333（仅开发态）**，可用 `pnpm cdp` 直接检查/驱动 App 与其中的网页。
 - VS Code 一键调试主进程 + 渲染进程；electron-builder 出 NSIS 安装包。
 
+**版本更新**
+- 启动时异步检查 GitHub Release，发现新版本才提示；网络在窗口显示之后才发起，不阻塞启动。
+- 提示框支持 **下载更新 / 以后再说 / 不再提示**：下载走应用内下载通道，可最小化成右下角进度条；
+  下载完成自动提示 **立即安装 / 取消**，不需要再去下载目录找安装包。
+- 下载完成后记录安装包路径与 MD5。下次启动检查到同一版本时先核对文件和 MD5，通过就直接提示安装，
+  不会重复下载；文件缺失或被改动则自动删除并重新下载。
+- 「以后再说」只在本次运行生效；「不再提示」按版本持久化，出现更高版本时会重新提示。
+  设置面板里也可以手动检查、查看忽略的版本并恢复提醒。
+
 ---
 
 ## 2. 快速开始
@@ -94,6 +103,7 @@ src/
 │   ├── config/                # SettingsStore、profilePaths（sessions/ web_cache/）、cdp.ts（9333）
 │   ├── sessions/SessionStore.ts # 会话：一会话一文件（sessions/<id>.json）
 │   ├── downloads/DownloadService.ts # 下载跟踪：will-download → 下载图标/浮层
+│   ├── update/                # 版本检查：GitHub Release、SemVer 比较、更新包下载
 │   ├── browser/               # IBrowserBackend / Base / Factory / Service / 页面自动化 / backends
 │   ├── agent/                 # 系统提示词、AgentRunner、tools（注册表 + 21 个工具）
 │   ├── llm/OpenAiCompatibleClient.ts # SSE 流式 + tool_calls 重组 + 中止
@@ -247,6 +257,7 @@ $env:ELECTRON_BUILDER_BINARIES_MIRROR="https://npmmirror.com/mirrors/electron-bu
 
 - `main` 受分支保护，只能通过 `dev` 分支的 PR 合入，CI 通过后才允许合并。
 - 推送 `vX.Y.Z` tag 会自动构建 Windows / macOS / Linux 安装包，并创建 GitHub Release。
+- 应用内更新检查直接读取最新 Release（`/releases/latest`），所以发布时必须把对应平台的安装包挂上去。
 - `CHANGELOG.md` 与 Release Notes 都根据 [Conventional Commits](https://www.conventionalcommits.org/zh-hans/) 自动生成。
 
 完整流程、分支保护配置与排障见 [`docs/dev/10-ci-cd.md`](docs/dev/10-ci-cd.md)。
@@ -275,9 +286,11 @@ $env:ELECTRON_BUILDER_BINARIES_MIRROR="https://npmmirror.com/mirrors/electron-bu
   文件上传支持主文档里的 `<input type="file">`；点击后动态创建的 input 由文件选择框拦截（`FileChooserBroker`）接管，
   能拿到 `backendNodeId` 就能自动填入。File System Access API（`showOpenFilePicker`）没有节点句柄，需要用户手动选择。
 - `WebContentsView` 后端为实验实现：原生视图覆盖渲染层，窗口缩放瞬间可能有一帧错位。
-- 暂未实现：页面截图（多模态输入）、会话导出 / 搜索、自动更新。
+- 暂未实现：页面截图（多模态输入）、会话导出 / 搜索、静默自动更新（当前是启动时检查 GitHub Release
+  并提示用户下载安装包，不自动替换正在运行的程序）。
 - 数据都存于 Electron `userData` 目录 `%APPDATA%\BrowserPilot`（设置面板"关于"会显示完整路径）：
-  `settings.json` 在根上，会话按"一会话一文件"存在 `sessions\`，网页缓存 / Cookie / localStorage 在 `web_cache\`。
+  `settings.json` 在根上，会话按"一会话一文件"存在 `sessions\`，更新提醒的忽略记录在 `update.json`，
+  网页缓存 / Cookie / localStorage 在 `web_cache\`。
   **卸载/重装不会删除它们**；每次保存会额外写一份 `settings.json.bak`，主文件丢失时启动自动还原。
   需要干净 profile 做实验时用 `MY_AGENT_USER_DATA=<dir>`，不要删真实目录。
 - 下载的文件保存到系统"下载"文件夹，不弹保存对话框（`MY_AGENT_DOWNLOAD_DIR=<dir>` 可覆盖，方便测试）。
