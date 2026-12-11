@@ -259,8 +259,8 @@ await store.write(next)               // tmp + rename
   "lastCheckedAt": 1796965860309,
   "installer": {
     "version": "0.2.0",
-    "path": "C:\\Users\\you\\Downloads\\BrowserPilot-0.2.0-x64-setup.exe",
-    "filename": "BrowserPilot-0.2.0-x64-setup.exe",
+    "path": "C:\\Users\\you\\Downloads\\BrowserPilot-0.2.1-windows-x64-setup.exe",
+    "filename": "BrowserPilot-0.2.1-windows-x64-setup.exe",
     "size": 106303430,
     "md5": "cdf12f1f0b485a98490ae23dce08d4b9",
     "downloadedAt": 1796967698805

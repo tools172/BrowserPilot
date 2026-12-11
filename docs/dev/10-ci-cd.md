@@ -205,6 +205,7 @@ git push origin v0.2.0
 1. **validate**：tag 必须匹配 `vX.Y.Z`（可带预发布后缀），必须等于 `package.json` 版本，且提交必须是 `main` 的祖先。
 2. **build**：Windows / macOS / Linux 三个 runner 并行执行 `pnpm build` + `electron-builder --publish never`。
 3. **publish**：下载三平台产物 → 用 `scripts/changelog.mjs --version <tag> --notes` 生成正文 → 生成 `SHA256SUMS.txt` → `gh release create`。
+   - 只上传三个平台的安装包与 `SHA256SUMS.txt`；`.blockmap`、`latest*.yml` 等 electron-updater 元数据不上传。
    - 重复推送同一个 tag（或重跑工作流）时会改为更新已有 Release 的资产与正文，不会报错中断。
    - 预发布 tag（如 `v0.3.0-beta.1`）自动标记为 Pre-release。
 4. **changelog-sync**：把重新生成的 `CHANGELOG.md` 以 `chore(changelog): sync vX.Y.Z [skip ci]` 提交回 `dev`。
@@ -214,9 +215,9 @@ git push origin v0.2.0
 
 | 平台 | 产物 |
 | --- | --- |
-| Windows | `BrowserPilot-<version>-x64-setup.exe`（NSIS）+ `.blockmap` |
-| macOS | `BrowserPilot-<version>-<arch>.dmg` |
-| Linux | `BrowserPilot-<version>-x64.AppImage` |
+| Windows | `BrowserPilot-<version>-windows-x64-setup.exe`（NSIS） |
+| macOS | `BrowserPilot-<version>-macos-<arch>.dmg` |
+| Linux | `BrowserPilot-<version>-linux-x86_64.AppImage` |
 
 应用内的更新检查直接读取**同一个 Release**（GitHub `/releases/latest`），并按平台/架构从 assets 里挑安装包：
 

@@ -152,7 +152,7 @@ export function selectAsset(
 }
 
 const PLATFORM_PATTERNS: Partial<Record<NodeJS.Platform, RegExp[]>> = {
-  // electron-builder 的 NSIS 产物：BrowserPilot-0.2.0-x64-setup.exe
+  // electron-builder 的 NSIS 产物：BrowserPilot-0.2.1-windows-x64-setup.exe
   win32: [/\.exe$/i],
   // macOS 优先 dmg，zip 作为兜底
   darwin: [/\.dmg$/i, /\.zip$/i],

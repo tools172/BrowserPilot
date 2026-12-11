@@ -242,7 +242,8 @@ pnpm dist       # 安装包（Windows: NSIS）
 ```
 
 配置在 [`electron-builder.yml`](electron-builder.yml)：`appId`、`productName: BrowserPilot`、NSIS 选项、图标（`build/icon.ico` / `icon.png`）。
-产物：`release/BrowserPilot-0.1.0-x64-setup.exe`（约 106 MB，其中 `app.asar` 仅 300 余 KB）。
+产物（文件名带平台与架构）：`BrowserPilot-0.2.1-windows-x64-setup.exe`、`BrowserPilot-0.2.1-macos-arm64.dmg`、
+`BrowserPilot-0.2.1-linux-x86_64.AppImage`（Windows 安装包约 106 MB，其中 `app.asar` 仅 300 余 KB）。
 
 国内网络建议先设镜像，否则会卡在下载 Electron/NSIS：
 
@@ -257,6 +258,7 @@ $env:ELECTRON_BUILDER_BINARIES_MIRROR="https://npmmirror.com/mirrors/electron-bu
 
 - `main` 受分支保护，只能通过 `dev` 分支的 PR 合入，CI 通过后才允许合并。
 - 推送 `vX.Y.Z` tag 会自动构建 Windows / macOS / Linux 安装包，并创建 GitHub Release。
+- Release 页只发布三个安装包和 `SHA256SUMS.txt`；`.blockmap`、`latest*.yml` 等 updater 元数据不再上传。
 - 应用内更新检查直接读取最新 Release（`/releases/latest`），所以发布时必须把对应平台的安装包挂上去。
 - `CHANGELOG.md` 与 Release Notes 都根据 [Conventional Commits](https://www.conventionalcommits.org/zh-hans/) 自动生成。
 
