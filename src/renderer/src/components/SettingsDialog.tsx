@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import type { AppSettings, BrowserDataScope, LlmProbeResult } from '@shared/types'
+import type { AppSettings, BrowserDataScope, LlmProbeResult, UpdateState } from '@shared/types'
 import { useAppStore } from '../store/appStore'
 
 const CLEAR_LABELS: Record<BrowserDataScope, string> = {
@@ -19,8 +19,12 @@ export function SettingsDialog() {
   const settings = useAppStore((state) => state.settings)
   const backends = useAppStore((state) => state.backends)
   const info = useAppStore((state) => state.info)
+  const update = useAppStore((state) => state.update)
   const setOpen = useAppStore((state) => state.setSettingsOpen)
   const save = useAppStore((state) => state.saveSettings)
+  const checkForUpdates = useAppStore((state) => state.checkForUpdates)
+  const resetUpdateIgnore = useAppStore((state) => state.resetUpdateIgnore)
+  const openUpdateRelease = useAppStore((state) => state.openUpdateRelease)
 
   const [draft, setDraft] = useState<AppSettings | null>(null)
   const [probing, setProbing] = useState(false)
@@ -273,6 +277,39 @@ export function SettingsDialog() {
             )}
           </section>
 
+          <section className="field-group">
+            <h3>更新</h3>
+            <div className="probe-row">
+              <button
+                type="button"
+                className="ghost-button"
+                disabled={update?.status === 'checking'}
+                onClick={() => void checkForUpdates()}
+              >
+                {update?.status === 'checking' ? '检查中…' : '检查更新'}
+              </button>
+              <span className={`probe-result${updateTone(update)}`}>{describeUpdate(update)}</span>
+            </div>
+            {update?.ignoredVersion && (
+              <p className="field-hint">
+                已忽略 v{update.ignoredVersion} 的更新提醒（出现更高版本时会重新提示）。
+                <button type="button" className="update-link" onClick={() => void resetUpdateIgnore()}>
+                  恢复提醒
+                </button>
+              </p>
+            )}
+            {update?.update && (
+              <button type="button" className="update-link" onClick={openUpdateRelease}>
+                在 GitHub 查看 v{update.update.version} 的发布说明
+              </button>
+            )}
+            <p className="field-hint">
+              {update?.autoCheckEnabled
+                ? '启动时会自动检查 GitHub Release，异步进行，不阻塞窗口显示。'
+                : '开发态默认关闭启动检查（打包版自动开启），MY_AGENT_UPDATE_CHECK=1 可开启；这里的手动检查始终可用。'}
+            </p>
+          </section>
+
           {info && (
             <section className="field-group meta">
               <h3>关于</h3>
@@ -302,4 +339,39 @@ export function SettingsDialog() {
       </div>
     </div>
   )
+}
+
+function describeUpdate(state: UpdateState | null): string {
+  if (!state) return '尚未检查'
+  switch (state.status) {
+    case 'idle':
+      return '尚未检查'
+    case 'checking':
+      return '正在检查…'
+    case 'up-to-date':
+      return '✓ 已是最新版本'
+    case 'available':
+      return `发现新版本 v${state.update?.version ?? ''}`
+    case 'ignored':
+      return `已忽略 v${state.update?.version ?? state.ignoredVersion ?? ''}`
+    case 'later':
+      return `v${state.update?.version ?? ''} 已推迟到下次启动提示`
+    case 'downloading':
+      return `正在下载 v${state.update?.version ?? ''}…`
+    case 'verifying':
+      return `正在校验 v${state.update?.version ?? ''} 安装包…`
+    case 'downloaded':
+      return `✓ v${state.update?.version ?? ''} 安装包已下载，可安装`
+    case 'error':
+      return `✕ ${state.error ?? '检查失败'}`
+    default:
+      return ''
+  }
+}
+
+function updateTone(state: UpdateState | null): string {
+  if (!state) return ''
+  if (state.status === 'error') return ' is-bad'
+  if (state.status === 'up-to-date' || state.status === 'downloaded') return ' is-ok'
+  return ''
 }

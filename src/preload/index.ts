@@ -10,7 +10,8 @@ import type {
   DownloadInfo,
   LlmSettings,
   Rect,
-  RendererApi
+  RendererApi,
+  UpdateState
 } from '../shared/types'
 
 function subscribe<T>(channel: string, listener: (payload: T) => void): () => void {
@@ -69,6 +70,18 @@ const api: RendererApi = {
     dismiss: (id: string) => ipcRenderer.invoke(IPC.downloads.dismiss, id),
     onChanged: (listener: (items: DownloadInfo[]) => void) =>
       subscribe(IPC.downloads.changed, listener)
+  },
+  update: {
+    getState: () => ipcRenderer.invoke(IPC.update.getState),
+    check: () => ipcRenderer.invoke(IPC.update.check),
+    download: () => ipcRenderer.invoke(IPC.update.download),
+    cancelDownload: () => ipcRenderer.invoke(IPC.update.cancelDownload),
+    later: () => ipcRenderer.invoke(IPC.update.later),
+    ignore: () => ipcRenderer.invoke(IPC.update.ignore),
+    resetIgnore: () => ipcRenderer.invoke(IPC.update.resetIgnore),
+    openRelease: () => ipcRenderer.invoke(IPC.update.openRelease),
+    install: () => ipcRenderer.invoke(IPC.update.install),
+    onState: (listener: (state: UpdateState) => void) => subscribe(IPC.update.changed, listener)
   }
 }
 

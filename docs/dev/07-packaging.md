@@ -77,7 +77,30 @@ release/
 └─ BrowserPilot-0.1.0-x64-setup.exe.blockmap   # 增量更新用
 ```
 
-> `.blockmap` 配合 `electron-updater` 可以做差分更新；本项目暂未接入自动更新。
+> `.blockmap` 是给 `electron-updater` 做差分更新用的；本项目没有接入 `electron-updater`，
+> 而是直接读 GitHub Release 做版本检查（见 3.1），所以 `.blockmap` 目前只是打包副产物。
+
+### 3.1 应用内更新检查（GitHub Release）
+
+应用启动后会异步请求 `https://api.github.com/repos/tools172/BrowserPilot/releases/latest`，
+比较 `tag_name` 与 `app.getVersion()`，发现新版本时弹窗提示。它**不是**自动更新器：
+
+- 只提示并下载安装包，由用户运行安装包完成升级；不会静默替换正在运行的程序；
+- 下载中可最小化成进度条，下载完成自动提示「立即安装 / 取消」；
+- 下载完成的安装包路径、大小与 MD5 写入 `update.json`：下次启动检查到同一版本时先核对 MD5，
+  通过就跳过下载直接提示安装；文件缺失或被改动则删除缓存、重新下载；
+- 版本号与 Release 资产就是唯一事实来源，所以发版必须走 `10-ci-cd.md` 的流程；
+- `/releases/latest` 会跳过 draft 与预发布版，因此预发布 tag（`v0.3.0-beta.1`）不会把稳定版用户引到 beta；
+- 安装包按 `electron-builder.yml` 的 `artifactName` 匹配：Windows 找 `.exe`、macOS 找 `.dmg`、
+  Linux 找 `.AppImage`，并按 `x64` / `arm64` 优先挑；匹配不到时按钮退化为"打开发布页"。
+
+检查在窗口显示之后才发起（`UpdateService.startupCheck()` 里延后 1.2 秒且不 `await`），
+网络失败只写日志与设置面板状态，不阻塞启动、不弹错误框。开发态默认关闭启动检查，
+`MY_AGENT_UPDATE_CHECK=1` 可强制开启；`MY_AGENT_UPDATE_API` 可以指向本地 mock
+（返回与 GitHub `/releases/latest` 同构的 JSON）来验证提示与下载流程。
+
+**没有代码签名**意味着 Windows SmartScreen 会提示"未知发布者"、macOS 需要右键打开；
+更新提示只负责把安装包交到用户手里，不能消除这些系统提示。
 
 ## 4. 图标
 
@@ -151,7 +174,9 @@ pnpm build
 正好落在 builder 最成熟的地方；而 Tauri 那种"省体积"的收益，会以失去"可编程的内嵌浏览器"为代价。
 
 如果哪天要做：
-- **自动更新** → 加 `electron-updater` + `publish` 配置，用 `blockmap` 差分；
+- **静默 / 差分自动更新** → 现有 GitHub Release 检查已经覆盖"提示 + 下载安装包"；若要让应用自己
+  下载并安装（`electron-updater`），需要加 `publish` 配置、用 `blockmap` 做差分，并决定是否保留
+  现在这套检查（两套版本源应二选一，避免同一版本被提示两次）；
 - **多平台** → 在 mac/linux 的 CI runner 上跑 `pnpm dist`（不要交叉编译，签名与 dmg 工具链会出问题）；
 - **体积优化** → 先用 `asarUnpack` 拆分大文件，再看 `electron-builder` 的 `compression: maximum`，
   最后才考虑换内核。
@@ -175,6 +200,11 @@ $env:CDP_PORT="9333"; Start-Process release\win-unpacked\BrowserPilot.exe       
 
 # 3. 安装包能装、装完能起
 release\BrowserPilot-0.1.0-x64-setup.exe
+
+# 4. 更新检查（可选，用本地 mock 避免依赖真实 Release）
+$env:MY_AGENT_UPDATE_CHECK="1"
+$env:MY_AGENT_UPDATE_API="http://127.0.0.1:18080/repos/tools172/BrowserPilot/releases/latest"
+Start-Process release\win-unpacked\BrowserPilot.exe   # 期望：几秒后弹出「发现新版本」
 ```
 
 第 1 步的"干净 userData"很重要——如果上一次是强杀的，会残留单实例锁，导致**双击没反应**。

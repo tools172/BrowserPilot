@@ -22,6 +22,7 @@ App
 │   ├─ WebviewHost      按后端渲染 <webview> 或原生占位 + 上报 bounds
 │   └─ StatusBar        悬停链接 / 加载状态 / 后端标识
 └─ SettingsDialog       模型与浏览器设置（overlay 弹窗；点遮罩不关闭，只有 ✕/保存/取消）
+└─ UpdateDialog         发现新版本时的提示（下载 / 以后再说 / 不再提示；下载完成后变成"打开安装包"）
 ```
 
 原则：**没有 "container component"**。组件直接 `useAppStore(selector)` 取需要的那一小片状态，
@@ -31,6 +32,13 @@ App
 圆环用 SVG 画合计进度，点开才渲染浮层列表（覆盖页面、不触发布局变化）。
 列表里"取消"的条目由行内 `useEffect` 3 秒后自动 `dismiss`；完成项保留为本次会话的历史，
 圆环闪绿 6 秒后恢复中性色。主进程始终是唯一真相。
+
+`UpdateDialog` 同样只读主进程的 `UpdateState`：是否弹出由 `status`（`available` / `downloading` /
+`verifying` / `downloaded`）决定，关闭记录的是"当前状态 + 版本 + checkedAt"的组合键，所以"以后再说"后
+手动再检查一次仍会重新弹出。下载/校验中，**关闭按钮禁用**、在它左侧出现最小化图标；最小化后只剩右下角的
+`.update-mini` 进度条（一个 `button`，点击展开）。`verifying` / `downloaded` 会自动展开，下载完成直接显示
+「立即安装 / 取消」。状态从 `downloading → verifying → downloaded` 变化时组合键不同，所以即使最小化了
+也会自动重新出现。
 
 ### 1.0 三栏布局必须显式约束高度（踩过的坑）
 
@@ -105,6 +113,7 @@ App
   sessions, activeSessionId, messages,      // 会话
   status, streaming, error,                 // 本轮对话状态
   browser,                                  // 主进程推来的 BrowserState 镜像
+  update,                                   // 主进程推来的 UpdateState 镜像（版本检查/下载）
   settingsOpen,                             // 本地 UI 状态
   sidebarCollapsed, browserCollapsed, browserMaximized,   // 三栏布局
   sidebarWidth, browserWidth                // 两栏宽度（持久化在 localStorage）
@@ -115,7 +124,7 @@ App
 
 | action | 做什么 |
 | --- | --- |
-| `init()` | 并发拉 `settings/sessions/browserState/backends/info`，注册两个事件订阅，然后打开第一个会话（没有就新建） |
+| `init()` | 并发拉 `settings/sessions/browserState/backends/info/downloads/updateState`，注册三个事件订阅，然后打开第一个会话（没有就新建） |
 | `openSession(id)` | `sessions:get` 拿完整消息，重置 status/streaming/error |
 | `newSession()` | `sessions:create` → 刷新列表 → 打开 |
 | `deleteSession(id)` | 删除；如果删的是当前会话，切到第一个或新建 |
@@ -126,6 +135,11 @@ App
 | `toggleSidebar()` / `toggleBrowserCollapsed()` / `toggleBrowserMaximized()` | 三栏的折叠与铺满 |
 | `setSidebarWidth(w)` / `setBrowserWidth(w)` | 只改内存里的宽度；上下限由 `App` 用 `store/layout.ts` 先 clamp |
 | `persistLayout()` | 把当前两栏宽度写进 `localStorage`（拖动结束 / 恢复默认时调用） |
+| `checkForUpdates()` | 手动 `update:check`（设置面板与测试用），结果写回 `update` |
+| `downloadUpdate()` / `cancelUpdateDownload()` | 开始 / 取消应用内下载；进度由 `update:state` 事件推回 |
+| `dismissUpdate()` | 「以后再说」→ `update:later`（仅本次运行） |
+| `ignoreUpdate()` / `resetUpdateIgnore()` | 「不再提示」持久化该版本 / 设置面板恢复提醒 |
+| `openUpdateRelease()` / `installUpdate()` | 打开发布页；安装前主进程会再校验一次 MD5 并启动安装程序 |
 | `handleChatEvent(event)` | **核心**：把 6 种流事件合并进 `messages` |
 
 ### 2.2 事件合并规则

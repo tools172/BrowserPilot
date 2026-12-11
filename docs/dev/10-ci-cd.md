@@ -218,6 +218,12 @@ git push origin v0.2.0
 | macOS | `BrowserPilot-<version>-<arch>.dmg` |
 | Linux | `BrowserPilot-<version>-x64.AppImage` |
 
+应用内的更新检查直接读取**同一个 Release**（GitHub `/releases/latest`），并按平台/架构从 assets 里挑安装包：
+
+- Release 必须带上面对应平台的安装包；只有 `SHA256SUMS.txt` 时，更新弹窗会退化成"打开发布页"。
+- 预发布 tag（`v0.3.0-beta.1`）是 Pre-release，不会成为 `latest`，稳定版用户不会被提示升级到 beta。
+- 既然版本号来自 `package.json` / tag，**发布前必须按 5.2 的顺序改版本**；`release` 工作流会校验两者一致。
+
 ### 5.4 当前没有代码签名
 
 | 平台 | 现状 | 影响 |

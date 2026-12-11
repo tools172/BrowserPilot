@@ -246,6 +246,86 @@ export interface BackendOption {
 }
 
 /* -------------------------------------------------------------------------- */
+/* Update check                                                                */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * 更新检查的状态机（主进程持有唯一真相，渲染进程只做只读镜像）。
+ *
+ * `ignored` 与 `later` 的区别：`ignored` 会持久化到 `update.json`，同一个版本
+ * 以后都不再自动提示（出现更高版本才会重新提示）；`later` 只作用于本次运行，
+ * 下次启动会重新检查并提示。
+ */
+export type UpdateStatus =
+  | 'idle'
+  | 'checking'
+  | 'up-to-date'
+  | 'available'
+  | 'ignored'
+  | 'later'
+  | 'downloading'
+  | 'verifying'
+  | 'downloaded'
+  | 'error'
+
+/** 当前平台可用的安装包（来自 GitHub Release 的 assets）。 */
+export interface UpdateAsset {
+  name: string
+  url: string
+  size: number
+}
+
+/** 一个比当前应用更新的 GitHub Release。 */
+export interface UpdateInfo {
+  /** 去掉前缀 `v` 的语义化版本，如 `0.2.0`。 */
+  version: string
+  /** Release 的原始 tag，如 `v0.2.0`。 */
+  tag: string
+  /** Release 页面（打不开安装包时给用户手动下载）。 */
+  releaseUrl: string
+  publishedAt: string | null
+  /** Release 正文（纯文本，UI 不做 Markdown 渲染）。 */
+  notes: string
+  /** 匹配当前 OS / 架构的安装包；没有则为 null（只能去 Release 页面下载）。 */
+  asset: UpdateAsset | null
+}
+
+/** 应用内下载更新安装包的进度快照。 */
+export interface UpdateDownload {
+  filename: string
+  /** 下载完成后的绝对路径；未完成时为 null。 */
+  path: string | null
+  receivedBytes: number
+  totalBytes: number
+  startedAt: number
+  error: string | null
+  /**
+   * 下载完成后计算的 MD5。会随安装包路径一起写入 `update.json`，
+   * 下次启动复用安装包前用它校验文件是否完整。
+   */
+  md5: string | null
+}
+
+export interface UpdateState {
+  status: UpdateStatus
+  /** 运行中应用的版本（`app.getVersion()`）。 */
+  currentVersion: string
+  /** 最近一次检查到的最新版本；检查失败或未检查时为 null。 */
+  latestVersion: string | null
+  /** 仅在发现新版本时非 null，即使状态是 ignored / later 也保留。 */
+  update: UpdateInfo | null
+  download: UpdateDownload | null
+  /** 检查失败的原因（只用于设置面板/日志，不弹窗打扰启动）。 */
+  error: string | null
+  /** 上次检查完成的时间（epoch ms）。 */
+  checkedAt: number | null
+  /** 用户选择"不再提示"的版本（持久化）。 */
+  ignoredVersion: string | null
+  /** 当前构建/环境是否会在启动时自动检查。 */
+  autoCheckEnabled: boolean
+}
+
+/* -------------------------------------------------------------------------- */
 /* Preload bridge (`window.api`)                                               */
 /* -------------------------------------------------------------------------- */
 
@@ -303,5 +383,26 @@ export interface RendererApi {
     /** Removes a finished item from the download list. */
     dismiss(id: string): Promise<void>
     onChanged(listener: (items: DownloadInfo[]) => void): () => void
+  }
+  update: {
+    /** Current snapshot (renderer pulls once on init, then follows `onState`). */
+    getState(): Promise<UpdateState>
+    /** Manual check — works in dev too, regardless of the auto-check switch. */
+    check(): Promise<UpdateState>
+    /** 开始在后台下载平台安装包；下载中可最小化为进度条。 */
+    download(): Promise<UpdateState>
+    /** Cancels the in-app update download (if one is running). */
+    cancelDownload(): Promise<void>
+    /** "以后再说": suppress the prompt until the next launch. */
+    later(): Promise<void>
+    /** "不再提示": persistently ignore this version only. */
+    ignore(): Promise<void>
+    /** Clears the ignored version, so reminders come back. */
+    resetIgnore(): Promise<void>
+    /** Opens the GitHub release page in the system browser. */
+    openRelease(): Promise<void>
+    /** Verifies the cached installer again, then launches it. */
+    install(): Promise<void>
+    onState(listener: (state: UpdateState) => void): () => void
   }
 }

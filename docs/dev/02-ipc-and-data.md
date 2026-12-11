@@ -43,6 +43,15 @@
 | `downloads:save-as` | `id` | `void` | 弹保存对话框，把已完成文件另存一份 |
 | `downloads:open-folder` | — | `void` | 打开系统"下载"文件夹 |
 | `downloads:dismiss` | `id` | `void` | 从下载列表移除（取消项几秒后自动移除） |
+| `update:get-state` | — | `UpdateState` | 渲染进程初始化时拉一次，之后靠 `update:state` 事件 |
+| `update:check` | — | `UpdateState` | 手动检查（开发态也有效；失败原因在 `state.error`，不弹窗打扰） |
+| `update:download` | — | `UpdateState` | 用浏览器分区下载当前平台安装包（`session.downloadURL`），完成后进入 `verifying` 校验 MD5 |
+| `update:cancel-download` | — | `void` | 取消进行中的更新下载 |
+| `update:later` | — | `void` | 「以后再说」：本次运行不再提示，下次启动重新检查 |
+| `update:ignore` | — | `void` | 「不再提示」：把版本写进 `update.json`，更高版本仍会提示 |
+| `update:reset-ignore` | — | `void` | 清空忽略记录，恢复提醒（设置面板） |
+| `update:open-release` | — | `void` | 系统浏览器打开 GitHub Release 页 |
+| `update:install` | — | `void` | 安装前再校验一次 MD5，通过后交给系统启动安装程序 |
 
 ### 2.2 单向事件（`send`）
 
@@ -52,6 +61,7 @@
 | `browser:bounds` | 渲染 → 主 | `Rect` | 浏览器面板视口矩形，供原生后端定位 |
 | `browser:state` | 主 → 渲染 | `BrowserState` | 任何标签变化都会推一次完整快照 |
 | `downloads:changed` | 主 → 渲染 | `DownloadInfo[]` | 下载开始/进度/完成/移除时推完整列表（进度已按 120ms 合并） |
+| `update:state` | 主 → 渲染 | `UpdateState` | 检查/下载/忽略状态变化时推完整快照 |
 | `chat:event` | 主 → 渲染 | `ChatStreamEvent` | 见 2.3 |
 
 ### 2.3 `ChatStreamEvent` 的六种消息
@@ -116,7 +126,17 @@ ChatMessage  { id, role, content, toolCalls?, toolCallId?, toolName?, createdAt,
 BrowserTabInfo { id, url, title, faviconUrl, loading, canGoBack, canGoForward, ready, error }
 BrowserState { backend, tabs, activeTabId, statusText, fileChooser }
 FileChooserInfo { tabId, accept, multiple, fillable, openedAt }
+UpdateState  { status, currentVersion, latestVersion, update, download, error, checkedAt, ignoredVersion, autoCheckEnabled }
+UpdateInfo   { version, tag, releaseUrl, publishedAt, notes, asset }
+UpdateAsset  { name, url, size }
+UpdateDownload { filename, path, receivedBytes, totalBytes, startedAt, error, md5 }
 ```
+
+`UpdateState.status` 是更新提示的唯一开关：
+`idle → checking → available / up-to-date / ignored / error`，下载时经过
+`downloading → verifying（算 MD5）→ downloaded`。`ignored` 表示已经发现新版本但用户选了
+「不再提示」（这一版本），`later` 表示「以后再说」（仅本次运行）。
+渲染进程不自己判断"该不该弹"，只按状态渲染。
 
 几个容易忽略的约定：
 
@@ -135,6 +155,7 @@ FileChooserInfo { tabId, accept, multiple, fillable, openedAt }
 ```
 %APPDATA%\BrowserPilot\                  # userData（开发态与安装版同一个 profile）
 ├─ settings.json / settings.json.bak     # 模型与浏览器配置
+├─ update.json                           # 更新提醒：忽略的版本、上次检查时间、已下载安装包（MD5）
 ├─ sessions\                             # 会话数据：一个会话一个文件
 │  └─ s_<uuid>.json                      # 内容就是一个 Session
 └─ web_cache\                            # 网页侧 Chromium 数据（Electron sessionData）
@@ -148,6 +169,7 @@ FileChooserInfo { tabId, accept, multiple, fillable, openedAt }
 | --- | --- | --- |
 | `settings.json` | `{ llm: {...}, browser: {...}, agent: {...} }` | 用户点"保存"时 |
 | `settings.json.bak` | 同上，上一份的快照 | 每次保存后紧接着复制 |
+| `update.json` | `{ ignoredVersion, lastCheckedAt, installer }` | 用户点「不再提示」、每次检查完成、安装包下载完成并算出 MD5 后 |
 | `sessions\<id>.json` | 单个 `Session`（含全部消息） | 任何消息变更后 **400ms 防抖**（只写变化的会话），以及每轮对话结束 / 退出时 `flush()` |
 | `web_cache\` | HTTP 缓存、Cookie、localStorage 等 | 由 Chromium 自己管理；设置面板的"清空缓存/Cookie"走 `session.clearCache()` 等 API |
 
@@ -204,7 +226,7 @@ FileChooserInfo { tabId, accept, multiple, fillable, openedAt }
 
 ### 6.2 `JsonFileStore`
 
-`src/main/util/JsonFileStore.ts` 解决三个问题（`settings.json` 在用；会话已改为一会话一文件，见 6.3）：
+`src/main/util/JsonFileStore.ts` 解决三个问题（`settings.json` 与 `update.json` 在用；会话已改为一会话一文件，见 6.3）：
 
 1. **原子写**：先写 `xxx.tmp` 再 `rename`，断电不会留下半个 JSON。
 2. **容错读**：文件不存在 / JSON 损坏 → 返回默认值，而不是让应用起不来。
@@ -226,6 +248,53 @@ await store.write(next)               // tmp + rename
 写文件同样先写 `<id>.json.tmp` 再 `rename`，崩溃不会留下半个 JSON。
 
 `flush()` 在 `AgentRunner` 的 `finally` 里被调用，保证"用户看到 done 时数据已经落盘"。
+
+### 6.4 `update.json` 与更新检查
+
+`UpdateService`（`src/main/update/UpdateService.ts`）是版本检查与下载的状态机，`update.json` 存三件事：
+
+```json
+{
+  "ignoredVersion": "0.2.0",
+  "lastCheckedAt": 1796965860309,
+  "installer": {
+    "version": "0.2.0",
+    "path": "C:\\Users\\you\\Downloads\\BrowserPilot-0.2.0-x64-setup.exe",
+    "filename": "BrowserPilot-0.2.0-x64-setup.exe",
+    "size": 106303430,
+    "md5": "cdf12f1f0b485a98490ae23dce08d4b9",
+    "downloadedAt": 1796967698805
+  }
+}
+```
+
+- **为什么不放进 `settings.json`**：设置由渲染进程编辑、用户点「保存」时整体回写；而更新提示的忽略动作
+  发生在启动阶段、由主进程直接写入。两者写同一个文件会互相覆盖，所以单独一个文件、单独一个 Store。
+- **检查来源**：`https://api.github.com/repos/tools172/BrowserPilot/releases/latest`
+  （`src/main/update/github.ts`）。用 Electron `net.fetch` 走 Chromium 网络栈，跟随系统代理/证书。
+  返回的 `tag_name` 就是版本号，`assets` 里按平台/架构挑安装包（Windows `.exe`、macOS `.dmg`、Linux `.AppImage`）。
+- **不阻塞启动**：`Application.start()` 在窗口创建并注册 IPC 后才 `void updates.startupCheck()`；
+  该方法先读本地 `update.json`，再用 `setTimeout` 延后 1.2s 发请求，结果通过 `update:state` 推给渲染进程。
+- **版本比较**：`src/main/update/version.ts` 手写 SemVer 比较（含 `v` 前缀、缺省段、预发布版本），
+  不引入 `semver` 依赖；解析失败时返回"相同"，不会把坏 tag 当新版本弹窗。
+- **下载与校验**：复用浏览器分区（`persist:agent-browser`）的 `session.downloadURL()`，因此进度、保存目录、
+  取消/续传都沿用 `DownloadService`。下载完成的 `done` 事件里进入 `verifying`：流式计算文件 MD5，
+  通过后写入 `installer` 并把状态改成 `downloaded`；出错则删文件、清记录、回到 `available`。
+- **避免重复下载**：启动检查发现新版本时，如果 `installer.version` 与最新版本一致，会先校验文件是否
+  存在、大小与 MD5 是否一致；通过就直接恢复成 `downloaded`（弹「立即安装 / 取消」），不再发下载请求。
+  文件缺失、被移动或被改动时删掉缓存并回到 `available`，用户再次下载即可。
+- **安装**：`update:install` 会**再校验一次 MD5**（防止下载后被替换/损坏），通过后 `shell.openPath`
+  启动安装程序；校验失败会删文件、清 `installer`、回到 `available` 并抛错。
+- **提示策略**：只在新版本 > 当前版本时弹；`ignoredVersion` 只忽略**这个版本**（更高版本仍提示）；
+  手动检查不受忽略记录限制。检查失败（离线、限流、404）只记在 `UpdateState.error`，启动时不打扰用户。
+
+调试/测试用的环境变量：
+
+| 变量 | 作用 |
+| --- | --- |
+| `MY_AGENT_UPDATE_CHECK=1` | 强制开启启动自动检查（开发态默认关闭；`=0` 强制关闭） |
+| `MY_AGENT_UPDATE_API=<url>` | 覆盖 Release API 地址（可指向返回同构 JSON 的本地 mock） |
+| `MY_AGENT_GITHUB_TOKEN=<token>` | 私有仓库或需要更高 API 配额时使用（不要打进发布版） |
 
 ## 7. 状态同步模型
 

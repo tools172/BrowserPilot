@@ -48,5 +48,18 @@ export const IPC = {
     dismiss: 'downloads:dismiss',
     /** Main -> renderer: full download list after any change. */
     changed: 'downloads:changed'
+  },
+  update: {
+    getState: 'update:get-state',
+    check: 'update:check',
+    download: 'update:download',
+    cancelDownload: 'update:cancel-download',
+    later: 'update:later',
+    ignore: 'update:ignore',
+    resetIgnore: 'update:reset-ignore',
+    openRelease: 'update:open-release',
+    install: 'update:install',
+    /** Main -> renderer: full update state after any change. */
+    changed: 'update:state'
   }
 } as const

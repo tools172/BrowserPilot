@@ -4,6 +4,7 @@ import { ChatPanel } from './components/ChatPanel'
 import { SettingsDialog } from './components/SettingsDialog'
 import { Sidebar } from './components/Sidebar'
 import { Splitter } from './components/Splitter'
+import { UpdateDialog } from './components/UpdateDialog'
 import { useAppStore } from './store/appStore'
 import {
   DEFAULT_BROWSER_WIDTH,
@@ -137,6 +138,7 @@ export default function App() {
       )}
       <BrowserPanel width={browserPaneWidth} />
       <SettingsDialog />
+      <UpdateDialog />
       {!ready && <div className="boot">正在启动…</div>}
     </div>
   )
