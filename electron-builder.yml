@@ -23,7 +23,7 @@ win:
     - target: nsis
       arch:
         - x64
-  artifactName: ${productName}-${version}-${arch}-setup.${ext}
+  artifactName: ${productName}-${version}-windows-${arch}-setup.${ext}
 
 nsis:
   oneClick: false
@@ -41,11 +41,11 @@ mac:
   category: public.app-category.productivity
   target:
     - dmg
-  artifactName: ${productName}-${version}-${arch}.${ext}
+  artifactName: ${productName}-${version}-macos-${arch}.${ext}
 
 linux:
   icon: build/icon.png
   category: Utility
   target:
     - AppImage
-  artifactName: ${productName}-${version}-${arch}.${ext}
+  artifactName: ${productName}-${version}-linux-${arch}.${ext}

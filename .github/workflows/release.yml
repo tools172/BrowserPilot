@@ -117,14 +117,12 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: dist-${{ matrix.os }}
+          # 发布页只放用户真正需要下载的安装包；`.blockmap` 与 `latest*.yml` 是
+          # electron-updater 的元数据，本项目未使用，不进入 Release。
           path: |
             release/*.exe
-            release/*.exe.blockmap
             release/*.dmg
             release/*.AppImage
-            release/latest.yml
-            release/latest-mac.yml
-            release/latest-linux.yml
           if-no-files-found: error
           retention-days: 7
 

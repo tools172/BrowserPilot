@@ -7,6 +7,14 @@
 
 ## [Unreleased]
 
+### 构建
+
+- **release**: name installers by platform and stop publishing updater metadata ([471de05](https://github.com/tools172/BrowserPilot/commit/471de05eb6cb95e3ea3b958cbe270d98e98f461f))
+
+## [0.2.0] - 2026-12-11
+
+[对比 v0.1.0...v0.2.0](https://github.com/tools172/BrowserPilot/compare/v0.1.0...v0.2.0)
+
 ### 新功能
 
 - **update**: check GitHub releases at startup and prompt to download ([f055c74](https://github.com/tools172/BrowserPilot/commit/f055c7426a5886785aea1389ac5396d85b46ec3e))
